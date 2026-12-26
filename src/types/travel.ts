@@ -113,6 +113,8 @@ export interface TripSplit {
   expenses: SplitExpense[];
   settlements: SplitSettlement[];
   autoSyncToBudget?: boolean;
+  sharedSplitCode?: string;
+  sharedSplitVersion?: number;
 }
 
 export interface Trip {

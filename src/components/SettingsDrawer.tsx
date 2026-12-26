@@ -44,6 +44,7 @@ interface SettingsDrawerProps {
   onBackupCompleted: () => void;
   onClearSampleFares: () => void;
   onImportState: (imported: AppState) => void;
+  onStartFresh: () => void;
   onRequestReset: () => void;
 }
 
@@ -63,6 +64,7 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
   onBackupCompleted,
   onClearSampleFares,
   onImportState,
+  onStartFresh,
   onRequestReset,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -410,11 +412,20 @@ export const SettingsDrawer: React.FC<SettingsDrawerProps> = ({
 
             <button
               type="button"
+              onClick={onStartFresh}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-4 py-2 text-xs font-semibold text-[#111827] transition hover:border-[#0F766E]/40"
+            >
+              <Globe2 className="h-3.5 w-3.5 text-[#0F766E]" />
+              Start Fresh (Run Welcome Setup)
+            </button>
+
+            <button
+              type="button"
               onClick={onRequestReset}
               className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#C2410C]/25 bg-[#C2410C]/5 px-4 py-2 text-xs font-semibold text-[#C2410C] transition hover:bg-[#C2410C]/10"
             >
               <RotateCcw className="h-3.5 w-3.5" />
-              Reset to 2027 Starter Data
+              Reset to Sample Trips
             </button>
           </div>
 

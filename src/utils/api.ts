@@ -73,3 +73,71 @@ export function pushCloudState(state: AppState): Promise<{ ok: boolean; updatedA
     body: JSON.stringify({ state }),
   });
 }
+
+export interface SharedSplitResponse {
+  shareCode: string;
+  shareUrl?: string;
+  tripTitle: string;
+  currencyCode: string;
+  split?: import('../types/travel').TripSplit;
+  version: number;
+  updatedAt: string;
+}
+
+export function publishSharedSplit(payload: {
+  tripId: string;
+  tripTitle: string;
+  currencyCode: string;
+  split: import('../types/travel').TripSplit;
+}): Promise<SharedSplitResponse> {
+  return requestJson<SharedSplitResponse>('/api/splits/publish', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+export function revokeSharedSplit(tripId: string): Promise<{ ok: boolean }> {
+  return requestJson<{ ok: boolean }>('/api/splits/publish', {
+    method: 'DELETE',
+    body: JSON.stringify({ tripId }),
+  });
+}
+
+export function fetchSharedSplit(code: string): Promise<SharedSplitResponse> {
+  return requestJson<SharedSplitResponse>(`/api/splits/${encodeURIComponent(code)}`, {
+    method: 'GET',
+  });
+}
+
+export async function updateSharedSplit(
+  code: string,
+  split: import('../types/travel').TripSplit,
+  version?: number
+): Promise<{
+  ok?: boolean;
+  version?: number;
+  updatedAt?: string;
+  conflict?: SharedSplitResponse;
+  error?: string;
+}> {
+  const response = await fetch(`/api/splits/${encodeURIComponent(code)}`, {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ split, version }),
+  });
+  const data = (await response.json().catch(() => ({}))) as {
+    ok?: boolean;
+    version?: number;
+    updatedAt?: string;
+    latest?: SharedSplitResponse;
+    error?: string;
+  };
+  if (response.status === 409 && data.latest) {
+    return { conflict: data.latest, error: data.error };
+  }
+  if (!response.ok) {
+    throw new Error(data.error || `Failed to save split (${response.status})`);
+  }
+  return { ok: true, version: data.version, updatedAt: data.updatedAt };
+}

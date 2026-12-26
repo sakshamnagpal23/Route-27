@@ -267,6 +267,14 @@ function normalizeSplit(raw: unknown): TripSplit | undefined {
     expenses,
     settlements,
     autoSyncToBudget: Boolean(obj.autoSyncToBudget),
+    sharedSplitCode:
+      typeof obj.sharedSplitCode === 'string' && obj.sharedSplitCode.trim()
+        ? obj.sharedSplitCode.trim()
+        : undefined,
+    sharedSplitVersion:
+      typeof obj.sharedSplitVersion === 'number' && Number.isFinite(obj.sharedSplitVersion)
+        ? obj.sharedSplitVersion
+        : undefined,
   };
 }
 

@@ -27,6 +27,8 @@ import { GroupSplitSection } from './GroupSplitSection';
 interface BudgetTabProps {
   trips: Trip[];
   currencyRates: CurrencyRate[];
+  isSignedIn: boolean;
+  onRequestSignIn: () => void;
   onAddExpense: (tripId: string, expense: ExpenseItem) => void;
   onDeleteExpense: (tripId: string, expenseId: string) => void;
   onUpdateCurrencyRate: (code: string, rateToINR: number) => void;
@@ -48,6 +50,8 @@ const CATEGORIES: { value: ExpenseCategory; label: string; color: string }[] = [
 export const BudgetTab: React.FC<BudgetTabProps> = ({
   trips,
   currencyRates,
+  isSignedIn,
+  onRequestSignIn,
   onAddExpense,
   onDeleteExpense,
   onUpdateCurrencyRate,
@@ -208,6 +212,8 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
         <GroupSplitSection
           trips={trips}
           focusTripId={splitTripId}
+          isSignedIn={isSignedIn}
+          onRequestSignIn={onRequestSignIn}
           onUpdateTripSplit={onUpdateTripSplit}
           onSyncSplitShareToBudget={onSyncSplitShareToBudget}
           onNotify={onNotify}

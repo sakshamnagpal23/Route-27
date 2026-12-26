@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Copy,
   Edit3,
+  Link2,
   Plus,
   RefreshCw,
   Share2,
@@ -20,6 +21,7 @@ import type {
   Trip,
   TripSplit,
 } from '../types/travel';
+import { fetchSharedSplit, publishSharedSplit, revokeSharedSplit, updateSharedSplit } from '../utils/api';
 import { getActiveCurrency } from '../utils/currency';
 import { formatINR, formatShortDate, generateId, getTodayISO } from '../utils/format';
 import { computeSplitSummary, formatSplitShareText } from '../utils/splitMath';
@@ -27,6 +29,8 @@ import { computeSplitSummary, formatSplitShareText } from '../utils/splitMath';
 interface GroupSplitSectionProps {
   trips: Trip[];
   focusTripId?: string | null;
+  isSignedIn: boolean;
+  onRequestSignIn: () => void;
   onUpdateTripSplit: (tripId: string, split: TripSplit) => void;
   onSyncSplitShareToBudget: (tripId: string, shareAmount: number) => void;
   onNotify: (msg: string) => void;
@@ -53,6 +57,8 @@ function createEmptySplit(): TripSplit {
 export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   trips,
   focusTripId,
+  isSignedIn,
+  onRequestSignIn,
   onUpdateTripSplit,
   onSyncSplitShareToBudget,
   onNotify,
@@ -65,6 +71,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   const [selectedTripId, setSelectedTripId] = useState<string>(
     focusTripId || sortedTrips[0]?.id || ''
   );
+  const [liveBusy, setLiveBusy] = useState(false);
 
   useEffect(() => {
     if (focusTripId) {
@@ -115,6 +122,105 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
 
   const commitSplit = (next: TripSplit) => {
     onUpdateTripSplit(activeTrip.id, next);
+    if (next.sharedSplitCode) {
+      updateSharedSplit(next.sharedSplitCode, next, next.sharedSplitVersion)
+        .then((res) => {
+          if (res.version) {
+            onUpdateTripSplit(activeTrip.id, { ...next, sharedSplitVersion: res.version });
+          } else if (res.conflict?.split) {
+            onUpdateTripSplit(activeTrip.id, {
+              ...res.conflict.split,
+              autoSyncToBudget: next.autoSyncToBudget,
+              sharedSplitCode: next.sharedSplitCode,
+              sharedSplitVersion: res.conflict.version,
+            });
+            onNotify('Updated with latest bill from your group');
+          }
+        })
+        .catch(() => {
+          // Offline — will push next time Pull/Publish runs
+        });
+    }
+  };
+
+  const handleCreateLiveLink = async () => {
+    if (!isSignedIn) {
+      onNotify('Sign in first to create a live invite link');
+      onRequestSignIn();
+      return;
+    }
+    setLiveBusy(true);
+    try {
+      const res = await publishSharedSplit({
+        tripId: activeTrip.id,
+        tripTitle: activeTrip.title,
+        currencyCode: getActiveCurrency().code,
+        split,
+      });
+      onUpdateTripSplit(activeTrip.id, {
+        ...split,
+        sharedSplitCode: res.shareCode,
+        sharedSplitVersion: res.version,
+      });
+      const url = res.shareUrl || `${window.location.origin}/?split=${res.shareCode}`;
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        try {
+          await navigator.share({
+            title: `${activeTrip.title} — Live Group Split`,
+            text: `Add your expenses to our ${activeTrip.title} split here:`,
+            url,
+          });
+          onNotify('Live group link shared!');
+          return;
+        } catch (err) {
+          if (err instanceof Error && err.name === 'AbortError') return;
+        }
+      }
+      await navigator.clipboard?.writeText(url);
+      onNotify('Live invite link copied!');
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not create link');
+    } finally {
+      setLiveBusy(false);
+    }
+  };
+
+  const handlePullLatest = async () => {
+    if (!split.sharedSplitCode) return;
+    setLiveBusy(true);
+    try {
+      const res = await fetchSharedSplit(split.sharedSplitCode);
+      if (res.split) {
+        onUpdateTripSplit(activeTrip.id, {
+          ...res.split,
+          autoSyncToBudget: split.autoSyncToBudget,
+          sharedSplitCode: res.shareCode,
+          sharedSplitVersion: res.version,
+        });
+        onNotify('Pulled latest group bills!');
+      }
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not refresh split');
+    } finally {
+      setLiveBusy(false);
+    }
+  };
+
+  const handleRevokeLiveLink = async () => {
+    setLiveBusy(true);
+    try {
+      await revokeSharedSplit(activeTrip.id);
+      onUpdateTripSplit(activeTrip.id, {
+        ...split,
+        sharedSplitCode: undefined,
+        sharedSplitVersion: undefined,
+      });
+      onNotify('Invite link revoked');
+    } catch {
+      onNotify('Could not revoke link');
+    } finally {
+      setLiveBusy(false);
+    }
   };
 
   const resetForm = () => {
@@ -428,6 +534,73 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
                   Live{syncedExpense ? ` · ${formatINR(syncedExpense.amount)}` : ''}
                 </span>
               )}
+            </div>
+
+            {/* Live Collaborative Invite Link for friends (Monica, Nitisha, etc.) */}
+            <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] p-2.5 space-y-2">
+              {split.sharedSplitCode ? (
+                <>
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="inline-flex items-center gap-1 font-bold text-[#15803D]">
+                      <Link2 className="h-3.5 w-3.5" />
+                      Live Group Link Active
+                    </span>
+                    <button
+                      type="button"
+                      disabled={liveBusy}
+                      onClick={handleRevokeLiveLink}
+                      className="text-[10.5px] font-semibold text-[#C2410C] hover:underline"
+                    >
+                      Revoke
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={liveBusy}
+                      onClick={handleCreateLiveLink}
+                      className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-[#0F766E] px-2.5 py-1.5 text-[11px] font-bold text-white"
+                    >
+                      <Share2 className="h-3 w-3" />
+                      Share Link
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const url = `${window.location.origin}/?split=${split.sharedSplitCode}`;
+                        await navigator.clipboard?.writeText(url);
+                        onNotify('Invite link copied!');
+                      }}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111827]"
+                    >
+                      <Copy className="h-3 w-3 text-[#0F766E]" />
+                      Copy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={liveBusy}
+                      onClick={handlePullLatest}
+                      className="inline-flex items-center justify-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#0F766E]"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${liveBusy ? 'animate-spin' : ''}`} />
+                      Pull Latest
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={liveBusy}
+                  onClick={handleCreateLiveLink}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#0F766E]/25 bg-white px-3 py-2 text-[11.5px] font-bold text-[#0F766E] transition hover:bg-[#0F766E]/6"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  {liveBusy ? 'Creating...' : 'Invite Friends (Live Shared Link)'}
+                </button>
+              )}
+              <p className="text-[10px] leading-snug text-[#6B7280]">
+                Friends with this secret link can add &amp; edit only this trip&apos;s shared bills — your other trips stay private.
+              </p>
             </div>
           </>
         )}

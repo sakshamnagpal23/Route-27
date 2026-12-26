@@ -45,6 +45,7 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { SharedTripModal } from './components/SharedTripModal';
 import { OnboardingModal } from './components/OnboardingModal';
 import { AuthModal } from './components/AuthModal';
+import { SharedSplitModal } from './components/SharedSplitModal';
 
 const THEME_KEY = 'route27_theme';
 
@@ -111,7 +112,16 @@ export function App() {
   const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [tripToDelete, setTripToDelete] = useState<Trip | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [confirmStartFreshOpen, setConfirmStartFreshOpen] = useState(false);
   const [sharedTripPreview, setSharedTripPreview] = useState<Trip | null>(null);
+  const [sharedSplitCode, setSharedSplitCode] = useState<string | null>(() => {
+    try {
+      const code = new URLSearchParams(window.location.search).get('split');
+      return code && /^[a-zA-Z0-9_-]{8,40}$/.test(code) ? code : null;
+    } catch {
+      return null;
+    }
+  });
   const [focusFlightTripId, setFocusFlightTripId] = useState<string | null>(null);
   const [focusChecklistTripId, setFocusChecklistTripId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -669,7 +679,33 @@ export function App() {
     setState(createStarterState());
     setConfirmResetOpen(false);
     setSettingsOpen(false);
-    showToast('Reset to 2027 starter data');
+    showToast('Reset to sample trips');
+  };
+
+  const handleConfirmStartFresh = () => {
+    const fresh = createBlankState({
+      defaultOrigin: state.defaultOrigin,
+      defaultCurrency: state.defaultCurrency,
+      includeSampleTrips: false,
+      onboardingCompleted: false,
+    });
+    setState(fresh);
+    setConfirmStartFreshOpen(false);
+    setSettingsOpen(false);
+  };
+
+  const handleCloseSharedSplit = () => {
+    setSharedSplitCode(null);
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('split')) {
+      params.delete('split');
+      const nextQuery = params.toString();
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`
+      );
+    }
   };
 
   const handleDismissInstall = () => {
@@ -855,6 +891,11 @@ export function App() {
           <BudgetTab
             trips={state.trips}
             currencyRates={state.currencyRates}
+            isSignedIn={Boolean(cloudUser)}
+            onRequestSignIn={() => {
+              setAuthModalMode('login');
+              setAuthModalOpen(true);
+            }}
             onAddExpense={handleAddExpense}
             onDeleteExpense={handleDeleteExpense}
             onUpdateCurrencyRate={handleUpdateCurrencyRate}
@@ -913,12 +954,18 @@ export function App() {
 
       {/* Modals & Drawers */}
       <OnboardingModal
-        open={!state.onboardingCompleted && !cloudUser && !authModalOpen && !sharedTripPreview}
+        open={!state.onboardingCompleted && !cloudUser && !authModalOpen && !sharedTripPreview && !sharedSplitCode}
         onComplete={handleCompleteOnboarding}
         onOpenLogin={() => {
           setAuthModalMode('login');
           setAuthModalOpen(true);
         }}
+      />
+
+      <SharedSplitModal
+        shareCode={sharedSplitCode}
+        onClose={handleCloseSharedSplit}
+        onNotify={showToast}
       />
 
       <AuthModal
@@ -960,7 +1007,17 @@ export function App() {
         onBackupCompleted={handleBackupCompleted}
         onClearSampleFares={handleClearSampleFares}
         onImportState={handleImportState}
+        onStartFresh={() => setConfirmStartFreshOpen(true)}
         onRequestReset={() => setConfirmResetOpen(true)}
+      />
+
+      <ConfirmDialog
+        open={confirmStartFreshOpen}
+        title="Start Fresh?"
+        message="This clears local data on this device and opens the Welcome Setup so you can pick your own home airport, currency, and trips."
+        confirmLabel="Start Fresh"
+        onConfirm={handleConfirmStartFresh}
+        onCancel={() => setConfirmStartFreshOpen(false)}
       />
 
       <SharedTripModal
