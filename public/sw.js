@@ -1,4 +1,4 @@
-const CACHE_NAME = 'route27-cache-v8';
+const CACHE_NAME = 'route27-cache-v9';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -43,7 +43,7 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  if (url.origin !== self.location.origin) {
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) {
     return;
   }
 

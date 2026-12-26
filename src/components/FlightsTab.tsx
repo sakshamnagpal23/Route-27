@@ -13,8 +13,9 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
-import type { FareLog, Trip } from '../types/travel';
+import type { FareLog, FlightTaken, Trip } from '../types/travel';
 import { buildFlightDeepLinks, getAirportOptions } from '../utils/deepLinks';
+import { getActiveCurrency } from '../utils/currency';
 import {
   formatINR,
   formatRoute,
@@ -26,24 +27,34 @@ import {
   getTodayISO,
 } from '../utils/format';
 import { FareSparkline } from './FareSparkline';
+import { FlightsTakenSection } from './FlightsTakenSection';
 
 interface FlightsTabProps {
   trips: Trip[];
+  flightsTaken: FlightTaken[];
+  defaultOrigin: string;
   focusTripId: string | null;
   onClearFocus: () => void;
   onAddFareLog: (tripId: string, log: FareLog) => void;
   onDeleteFareLog: (tripId: string, logId: string) => void;
   onUpdateLegDate: (tripId: string, legKey: string, date: string) => void;
+  onSaveFlightTaken: (flight: FlightTaken) => void;
+  onDeleteFlightTaken: (flightId: string) => void;
 }
 
 export const FlightsTab: React.FC<FlightsTabProps> = ({
   trips,
+  flightsTaken,
+  defaultOrigin,
   focusTripId,
   onClearFocus,
   onAddFareLog,
   onDeleteFareLog,
   onUpdateLegDate,
+  onSaveFlightTaken,
+  onDeleteFlightTaken,
 }) => {
+  const [subTab, setSubTab] = useState<'watch' | 'taken'>('watch');
   const [loggingTripId, setLoggingTripId] = useState<string | null>(null);
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
   const [expandedLegs, setExpandedLegs] = useState<Record<string, boolean>>({});
@@ -105,7 +116,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
     e.preventDefault();
     const numericPrice = Math.round(Number(price));
     if (!Number.isFinite(numericPrice) || numericPrice <= 0) {
-      setFormError('Enter a valid fare in INR (₹).');
+      setFormError(`Enter a valid fare in ${getActiveCurrency().code}.`);
       return;
     }
     const newLog: FareLog = {
@@ -133,22 +144,61 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
     }));
   };
 
+  const activeCurr = getActiveCurrency();
+
   return (
     <div className="space-y-4 animate-fade-in">
-      {/* Header banner explaining Zero-API-Key flow */}
-      <section className="card-editorial-soft p-4 sm:p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0F766E]">
-              Zero-API-Key Tracker
-            </p>
-            <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#111827]">
-              Live links. Real logs.
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
-              Tap Google Flights or Skyscanner for live INR fares, switch alternate hubs, edit leg dates, and log what you see.
-            </p>
-          </div>
+      {/* Sub-tab switch: Fare Watch vs Flights Taken */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#E5E7EB] bg-white p-1 shadow-xs">
+        <button
+          type="button"
+          onClick={() => setSubTab('watch')}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+            subTab === 'watch'
+              ? 'bg-[#0F766E] text-white shadow-sm'
+              : 'text-[#6B7280] hover:text-[#111827]'
+          }`}
+        >
+          <Search className="h-3.5 w-3.5" />
+          Fare Watch
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubTab('taken')}
+          className={`inline-flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition ${
+            subTab === 'taken'
+              ? 'bg-[#0F766E] text-white shadow-sm'
+              : 'text-[#6B7280] hover:text-[#111827]'
+          }`}
+        >
+          <Plane className="h-3.5 w-3.5" />
+          Flights Taken ({flightsTaken.length})
+        </button>
+      </div>
+
+      {subTab === 'taken' ? (
+        <FlightsTakenSection
+          flights={flightsTaken}
+          defaultOrigin={defaultOrigin}
+          onSaveFlight={onSaveFlightTaken}
+          onDeleteFlight={onDeleteFlightTaken}
+        />
+      ) : (
+        <>
+          {/* Header banner explaining Zero-API-Key flow */}
+          <section className="card-editorial-soft p-4 sm:p-5">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0F766E]">
+                  Zero-API-Key Tracker
+                </p>
+                <h2 className="mt-1 text-xl font-extrabold tracking-tight text-[#111827]">
+                  Live links. Real logs.
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-[#6B7280]">
+                  Tap Google Flights or Skyscanner for live {activeCurr.code} fares, switch alternate hubs, edit leg dates, and log what you see.
+                </p>
+              </div>
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#0F766E]/10 text-[#0F766E]">
             <Search className="h-5 w-5" />
           </div>
@@ -480,7 +530,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                     <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="mb-0.5 block text-[10.5px] font-medium text-[#6B7280]">
-                          Price (₹) *
+                          Price ({activeCurr.symbol}) *
                         </label>
                         <input
                           type="number"
@@ -632,6 +682,8 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
             );
           })}
         </div>
+      )}
+        </>
       )}
     </div>
   );

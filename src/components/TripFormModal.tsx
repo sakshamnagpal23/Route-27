@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, CheckSquare, Globe2, Link2, Plane, Plus, X } from 'lucide-react';
 import type { ChecklistItem, TransportMode, Trip, TripLink, TripScope, TripStatus } from '../types/travel';
+import { getActiveCurrency } from '../utils/currency';
 import { generateId } from '../utils/format';
 
 interface TripFormModalProps {
@@ -499,12 +500,12 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#111827]">
                 {transportMode === 'bus'
-                  ? 'Target Bus Fare (₹)'
+                  ? `Target Bus Fare (${getActiveCurrency().symbol})`
                   : transportMode === 'train'
-                    ? 'Target Train Fare (₹)'
+                    ? `Target Train Fare (${getActiveCurrency().symbol})`
                     : transportMode === 'road'
-                      ? 'Fuel / Road Est. (₹)'
-                      : 'Target Flight Fare (₹)'}
+                      ? `Fuel / Road Est. (${getActiveCurrency().symbol})`
+                      : `Target Flight Fare (${getActiveCurrency().symbol})`}
               </label>
               <input
                 type="number"
@@ -516,7 +517,9 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#111827]">Total Trip Budget (₹)</label>
+              <label className="mb-1 block text-xs font-semibold text-[#111827]">
+                Total Trip Budget ({getActiveCurrency().symbol})
+              </label>
               <input
                 type="number"
                 min={0}

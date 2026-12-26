@@ -1,4 +1,5 @@
 import type { Trip } from '../types/travel';
+import { getActiveCurrency } from './currency';
 
 const CITY_TO_IATA: Record<string, string> = {
   // India
@@ -202,14 +203,17 @@ export function buildFlightDeepLinks(
     googleQuery = `One way flights from ${origin} to ${firstDest} on ${dep}`;
   }
 
-  const googleFlightsUrl = `https://www.google.com/travel/flights?q=${encodeURIComponent(googleQuery)}&curr=INR&hl=en`;
+  const curr = getActiveCurrency();
+  const currQuery = `currency=${curr.code}&locale=${curr.skyLocale}&market=${curr.market}&adults=1`;
+
+  const googleFlightsUrl = `https://www.google.com/travel/flights?q=${encodeURIComponent(googleQuery)}&curr=${curr.code}&hl=en`;
 
   const skyscannerUrl =
     isMultiCity && trip.isRoundTrip
-      ? `https://www.skyscanner.co.in/transport/d/${origin.toLowerCase()}/${dep}/${firstDest.toLowerCase()}/${lastDest.toLowerCase()}/${ret}/${origin.toLowerCase()}/?currency=INR&locale=en-IN&market=IN&adults=1`
+      ? `https://www.skyscanner.net/transport/d/${origin.toLowerCase()}/${dep}/${firstDest.toLowerCase()}/${lastDest.toLowerCase()}/${ret}/${origin.toLowerCase()}/?${currQuery}`
       : trip.isRoundTrip
-        ? `https://www.skyscanner.co.in/transport/flights/${origin.toLowerCase()}/${firstDest.toLowerCase()}/${skyDep}/${skyRet}/?currency=INR&locale=en-IN&market=IN&adults=1`
-        : `https://www.skyscanner.co.in/transport/flights/${origin.toLowerCase()}/${firstDest.toLowerCase()}/${skyDep}/?currency=INR&locale=en-IN&market=IN&adults=1`;
+        ? `https://www.skyscanner.net/transport/flights/${origin.toLowerCase()}/${firstDest.toLowerCase()}/${skyDep}/${skyRet}/?${currQuery}`
+        : `https://www.skyscanner.net/transport/flights/${origin.toLowerCase()}/${firstDest.toLowerCase()}/${skyDep}/?${currQuery}`;
 
   const legs: FlightLegLink[] = [];
   if (isMultiCity) {
@@ -248,8 +252,8 @@ export function buildFlightDeepLinks(
         date: legDate,
         googleUrl: `https://www.google.com/travel/flights?q=${encodeURIComponent(
           `One way flights from ${from} to ${to} on ${legDate}`
-        )}&curr=INR&hl=en`,
-        skyscannerUrl: `https://www.skyscanner.co.in/transport/flights/${from.toLowerCase()}/${to.toLowerCase()}/${legSkyDate}/?currency=INR&locale=en-IN&market=IN&adults=1`,
+        )}&curr=${curr.code}&hl=en`,
+        skyscannerUrl: `https://www.skyscanner.net/transport/flights/${from.toLowerCase()}/${to.toLowerCase()}/${legSkyDate}/?${currQuery}`,
       });
     }
   }

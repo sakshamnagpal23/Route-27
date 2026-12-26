@@ -1,29 +1,13 @@
 import type { Trip } from '../types/travel';
 import { cleanAirportCode, getAirportOptions } from './deepLinks';
-
-const inrFormatter = new Intl.NumberFormat('en-IN', {
-  style: 'currency',
-  currency: 'INR',
-  maximumFractionDigits: 0,
-});
+import { formatCompactMoney, formatMoney } from './currency';
 
 export function formatINR(amount: number): string {
-  if (!Number.isFinite(amount)) return '₹0';
-  return inrFormatter.format(Math.round(amount));
+  return formatMoney(amount);
 }
 
 export function formatCompactINR(amount: number): string {
-  if (!Number.isFinite(amount)) return '₹0';
-  const rounded = Math.round(amount);
-  const abs = Math.abs(rounded);
-  const sign = rounded < 0 ? '-' : '';
-  if (abs >= 100000) {
-    return `${sign}₹${(abs / 100000).toFixed(abs % 100000 === 0 ? 0 : 2)}L`;
-  }
-  if (abs >= 1000) {
-    return `${sign}₹${(abs / 1000).toFixed(abs % 1000 === 0 ? 0 : 1)}k`;
-  }
-  return `${sign}₹${abs}`;
+  return formatCompactMoney(amount);
 }
 
 export function formatShortDate(isoDate: string): string {

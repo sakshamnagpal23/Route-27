@@ -10,6 +10,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { CurrencyRate, ExpenseCategory, ExpenseItem, Trip, TripSplit } from '../types/travel';
+import { getActiveCurrency } from '../utils/currency';
 import {
   formatCompactINR,
   formatINR,
@@ -107,15 +108,19 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
     return { ...cat, total };
   }).filter((c) => c.total > 0);
 
+  const activeHome = getActiveCurrency();
+  const homeToINR = activeHome.rateToINR > 0 ? activeHome.rateToINR : 1;
+
   const activeCurrency =
     currencyRates.find((c) => c.code === selectedCode) || currencyRates[0];
+  const effectiveForeignToHome = activeCurrency ? activeCurrency.rateToINR / homeToINR : 1;
   const numericInput = Number(foreignAmount) || 0;
   const convertedValue = activeCurrency
     ? reverseMode
-      ? activeCurrency.rateToINR > 0
-        ? numericInput / activeCurrency.rateToINR
+      ? effectiveForeignToHome > 0
+        ? numericInput / effectiveForeignToHome
         : 0
-      : numericInput * activeCurrency.rateToINR
+      : numericInput * effectiveForeignToHome
     : 0;
 
   const handleToggle = (tripId: string) => {
@@ -152,16 +157,16 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
       setEditingRate(false);
       return;
     }
-    onUpdateCurrencyRate(activeCurrency.code, numeric);
+    onUpdateCurrencyRate(activeCurrency.code, numeric * homeToINR);
     setEditingRate(false);
   };
 
-  const formatInDestCurrency = (inrAmount: number, countries: string[]): string | null => {
+  const formatInDestCurrency = (homeAmount: number, countries: string[]): string | null => {
     const code = getDestinationCurrencyCode(countries);
-    if (!code) return null;
+    if (!code || code === activeHome.code) return null;
     const rateObj = currencyRates.find((r) => r.code === code);
     if (!rateObj || rateObj.rateToINR <= 0) return null;
-    const local = inrAmount / rateObj.rateToINR;
+    const local = (homeAmount * homeToINR) / rateObj.rateToINR;
     const formatted =
       local >= 1000
         ? Math.round(local).toLocaleString('en-IN')
@@ -375,13 +380,15 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
             <div>
               <h3 className="text-sm font-bold text-[#111827]">Offline Currency Converter</h3>
               <p className="text-[11px] text-[#6B7280]">
-                1 {activeCurrency.code} ≈ ₹{activeCurrency.rateToINR} · Editable manual rate
+                1 {activeCurrency.code} ≈ {activeHome.symbol}
+                {effectiveForeignToHome.toLocaleString('en-US', { maximumFractionDigits: effectiveForeignToHome >= 10 ? 2 : 4 })}{' '}
+                · Editable manual rate
               </p>
             </div>
             <button
               type="button"
               onClick={() => {
-                setRateDraft(String(activeCurrency.rateToINR));
+                setRateDraft(String(Number(effectiveForeignToHome.toFixed(effectiveForeignToHome >= 10 ? 2 : 4))));
                 setEditingRate((prev) => !prev);
               }}
               className="rounded-lg border border-[#E5E7EB] bg-[#FAF8F5] px-2.5 py-1 text-[11px] font-semibold text-[#0F766E] hover:border-[#0F766E]/40"
@@ -392,7 +399,9 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
 
           {editingRate && (
             <div className="flex items-center gap-2 rounded-xl border border-[#0F766E]/25 bg-[#0F766E]/[0.04] p-2.5">
-              <span className="text-xs font-semibold text-[#111827]">1 {activeCurrency.code} = ₹</span>
+              <span className="text-xs font-semibold text-[#111827]">
+                1 {activeCurrency.code} = {activeHome.symbol}
+              </span>
               <input
                 type="number"
                 step="any"
@@ -415,7 +424,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
             <div className="rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                  {reverseMode ? 'INR ₹' : activeCurrency.code}
+                  {reverseMode ? `${activeHome.code} ${activeHome.symbol}` : activeCurrency.code}
                 </span>
                 {!reverseMode && (
                   <select
@@ -452,7 +461,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
             <div className="rounded-xl border border-[#E5E7EB] bg-white px-3 py-2">
               <div className="flex items-center justify-between">
                 <span className="text-[10px] font-bold uppercase tracking-wide text-[#6B7280]">
-                  {reverseMode ? activeCurrency.code : 'INR ₹'}
+                  {reverseMode ? activeCurrency.code : `${activeHome.code} ${activeHome.symbol}`}
                 </span>
                 {reverseMode && (
                   <select
@@ -563,7 +572,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
                         min={1}
                         value={amount}
                         onChange={(e) => setAmount(e.target.value)}
-                        placeholder="Amount in ₹"
+                        placeholder={`Amount in ${getActiveCurrency().code}`}
                         className="rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-xs font-semibold tabular-nums text-[#111827] outline-none focus:border-[#0F766E]"
                       />
                     </div>

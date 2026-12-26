@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckSquare,
+  Cloud,
   Compass,
   Plane,
   Plus,
@@ -15,11 +16,20 @@ import type {
   DayLog,
   ExpenseItem,
   FareLog,
+  FlightTaken,
   Trip,
   TripSplit,
 } from './types/travel';
-import { createStarterState } from './data/starterData';
-import { loadState, saveState } from './utils/storage';
+import { createBlankState, createStarterState } from './data/starterData';
+import { loadState, normalizeState, saveState } from './utils/storage';
+import { getCurrencyMeta, setActiveCurrency } from './utils/currency';
+import {
+  fetchCurrentSession,
+  logoutAccount,
+  pushCloudState,
+  type AuthResponse,
+  type CloudUser,
+} from './utils/api';
 import { generateId, getTodayISO } from './utils/format';
 import { getSplitSyncExpenseId, syncSplitShareIntoTrip } from './utils/splitMath';
 import { downloadTripIcs } from './utils/calendar';
@@ -33,6 +43,8 @@ import { TripFormModal } from './components/TripFormModal';
 import { SettingsDrawer, type ThemePreference } from './components/SettingsDrawer';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { SharedTripModal } from './components/SharedTripModal';
+import { OnboardingModal } from './components/OnboardingModal';
+import { AuthModal } from './components/AuthModal';
 
 const THEME_KEY = 'route27_theme';
 
@@ -54,13 +66,26 @@ const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ComponentType<{ cla
 ];
 
 export function App() {
-  const [state, setState] = useState<AppState>(() => loadState());
+  const [state, setState] = useState<AppState>(() => {
+    const loaded = loadState();
+    setActiveCurrency(loaded.defaultCurrency);
+    return loaded;
+  });
+
+  // Keep active currency synced before any child renders formatted money
+  setActiveCurrency(state.defaultCurrency);
+  const activeCurrencyMeta = getCurrencyMeta(state.defaultCurrency);
+
   const [theme, setTheme] = useState<ThemePreference>(() => loadThemePreference());
   const [saveFailed, setSaveFailed] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>('itinerary');
   const [tripModalOpen, setTripModalOpen] = useState(false);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [cloudUser, setCloudUser] = useState<CloudUser | null>(null);
+  const [syncStatus, setSyncStatus] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
   const [tripToDelete, setTripToDelete] = useState<Trip | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [sharedTripPreview, setSharedTripPreview] = useState<Trip | null>(null);
@@ -68,6 +93,9 @@ export function App() {
   const [focusChecklistTripId, setFocusChecklistTripId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [swWaitingWorker, setSwWaitingWorker] = useState<ServiceWorker | null>(null);
+
+  const skipNextCloudPushRef = useRef(false);
+  const syncTimerRef = useRef<number | null>(null);
 
   // Apply theme preference to root element
   useEffect(() => {
@@ -97,11 +125,58 @@ export function App() {
     return () => window.removeEventListener('hashchange', checkHash);
   }, []);
 
+  // Auto-check existing cloud session once on mount
+  useEffect(() => {
+    let active = true;
+    fetchCurrentSession().then((session) => {
+      if (!active || !session?.user) return;
+      setCloudUser(session.user);
+      if (session.state) {
+        const cloudNormalized = normalizeState(session.state);
+        const cloudTime = Date.parse(session.updatedAt || cloudNormalized.lastUpdated || '');
+        const localTime = Date.parse(state.lastUpdated || '');
+        if (
+          !state.onboardingCompleted ||
+          (Number.isFinite(cloudTime) && (!Number.isFinite(localTime) || cloudTime > localTime))
+        ) {
+          skipNextCloudPushRef.current = true;
+          setState(cloudNormalized);
+        }
+      }
+      setSyncStatus('synced');
+    });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Auto-save to localStorage on every state update and surface failures
   useEffect(() => {
     const ok = saveState(state);
     setSaveFailed(!ok);
   }, [state]);
+
+  // Debounced cloud sync when signed in
+  useEffect(() => {
+    if (!cloudUser) return;
+    if (skipNextCloudPushRef.current) {
+      skipNextCloudPushRef.current = false;
+      return;
+    }
+    if (syncTimerRef.current) {
+      window.clearTimeout(syncTimerRef.current);
+    }
+    syncTimerRef.current = window.setTimeout(() => {
+      setSyncStatus('syncing');
+      pushCloudState(state)
+        .then(() => setSyncStatus('synced'))
+        .catch(() => setSyncStatus('error'));
+    }, 1200);
+    return () => {
+      if (syncTimerRef.current) window.clearTimeout(syncTimerRef.current);
+    };
+  }, [state, cloudUser]);
 
   // Listen for service worker update notifications
   useEffect(() => {
@@ -132,6 +207,79 @@ export function App() {
       lastUpdated: new Date().toISOString(),
     }));
   }, []);
+
+  // Onboarding
+  const handleCompleteOnboarding = (options: {
+    name: string;
+    homeAirport: string;
+    currency: string;
+    includeSamples: boolean;
+  }) => {
+    setActiveCurrency(options.currency);
+    const fresh = createBlankState({
+      profileName: options.name,
+      defaultOrigin: options.homeAirport,
+      defaultCurrency: options.currency,
+      includeSampleTrips: options.includeSamples,
+      onboardingCompleted: true,
+    });
+    setState(fresh);
+    showToast(`Welcome${options.name ? `, ${options.name}` : ''}! Home set to ${options.homeAirport}`);
+  };
+
+  // Cloud Auth handlers
+  const handleAuthenticated = (
+    res: AuthResponse,
+    mode: 'login' | 'register',
+    uploadedLocal: boolean
+  ) => {
+    setCloudUser(res.user);
+    setAuthModalOpen(false);
+    setSyncStatus('synced');
+
+    if (mode === 'login' && res.state) {
+      skipNextCloudPushRef.current = true;
+      setState(normalizeState(res.state));
+      showToast(`Signed in as ${res.user.name}`);
+    } else if (mode === 'login') {
+      showToast(`Signed in as ${res.user.name}`);
+    } else {
+      updateState((prev) => ({
+        ...prev,
+        profileName: res.user.name,
+        onboardingCompleted: true,
+      }));
+      showToast(
+        uploadedLocal
+          ? `Account created & data uploaded!`
+          : `Welcome, ${res.user.name}!`
+      );
+    }
+  };
+
+  const handleLogout = async () => {
+    try {
+      await logoutAccount();
+    } catch {
+      // Clear local session indicator anyway
+    }
+    setCloudUser(null);
+    setSyncStatus('idle');
+    showToast('Signed out (local copy kept on device)');
+  };
+
+  const handleSyncNow = async () => {
+    if (!cloudUser) return;
+    setSyncStatus('syncing');
+    try {
+      await pushCloudState(state);
+      setSyncStatus('synced');
+      showToast('Synced to cloud');
+    } catch {
+      setSyncStatus('error');
+      showToast('Sync failed — check connection');
+    }
+  };
 
   // Trip CRUD
   const handleOpenAddTrip = () => {
@@ -166,6 +314,7 @@ export function App() {
     };
     updateState((prev) => ({
       ...prev,
+      onboardingCompleted: true,
       trips: [...prev.trips, imported],
     }));
     setSharedTripPreview(null);
@@ -266,6 +415,28 @@ export function App() {
     }));
   };
 
+  // Flights Taken Logbook
+  const handleSaveFlightTaken = (flight: FlightTaken) => {
+    updateState((prev) => {
+      const exists = prev.flightsTaken.some((f) => f.id === flight.id);
+      return {
+        ...prev,
+        flightsTaken: exists
+          ? prev.flightsTaken.map((f) => (f.id === flight.id ? flight : f))
+          : [...prev.flightsTaken, flight],
+      };
+    });
+    showToast(`Saved ${flight.from} → ${flight.to}`);
+  };
+
+  const handleDeleteFlightTaken = (flightId: string) => {
+    updateState((prev) => ({
+      ...prev,
+      flightsTaken: prev.flightsTaken.filter((f) => f.id !== flightId),
+    }));
+    showToast('Deleted flight log');
+  };
+
   // Trip Checklists
   const handleToggleTripItem = (tripId: string, itemId: string) => {
     updateState((prev) => ({
@@ -353,7 +524,7 @@ export function App() {
     }));
   };
 
-  // Budget Expenses, Currency Rates & Group Split
+  // Budget Expenses, Currency Rates, Group Split & Journal
   const handleAddExpense = (tripId: string, expense: ExpenseItem) => {
     updateState((prev) => ({
       ...prev,
@@ -432,6 +603,11 @@ export function App() {
     updateState((prev) => ({ ...prev, defaultOrigin: origin }));
   };
 
+  const handleUpdateCurrency = (currency: string) => {
+    setActiveCurrency(currency);
+    updateState((prev) => ({ ...prev, defaultCurrency: currency }));
+  };
+
   const handleBackupCompleted = () => {
     updateState((prev) => ({ ...prev, lastBackupAt: new Date().toISOString() }));
   };
@@ -502,13 +678,41 @@ export function App() {
               <h1 className="truncate text-lg font-extrabold tracking-tight text-[#111827]">
                 Route 27
               </h1>
-              <span className="shrink-0 rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10.5px] font-bold tracking-wide text-[#0F766E] shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-                INR ₹
-              </span>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(true)}
+                title="Change home airport or currency"
+                className="shrink-0 rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-[10.5px] font-bold tracking-wide text-[#0F766E] shadow-[0_1px_2px_rgba(0,0,0,0.03)] hover:border-[#0F766E]/40"
+              >
+                {activeCurrencyMeta.code} {activeCurrencyMeta.symbol}
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (cloudUser) {
+                  setSettingsOpen(true);
+                } else {
+                  setAuthModalMode('login');
+                  setAuthModalOpen(true);
+                }
+              }}
+              aria-label={cloudUser ? `Signed in as ${cloudUser.name}` : 'Sign in for cloud sync'}
+              title={cloudUser ? `Synced as ${cloudUser.name}` : 'Sign in / Create account'}
+              className={`relative flex h-9 w-9 items-center justify-center rounded-xl border bg-white shadow-xs transition ${
+                cloudUser
+                  ? 'border-[#15803D]/35 text-[#15803D]'
+                  : 'border-[#E5E7EB] text-[#6B7280] hover:border-[#0F766E]/40 hover:text-[#111827]'
+              }`}
+            >
+              <Cloud className="h-4.5 w-4.5" />
+              {cloudUser && (
+                <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#15803D]" />
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
@@ -582,11 +786,15 @@ export function App() {
         {activeTab === 'flights' && (
           <FlightsTab
             trips={state.trips}
+            flightsTaken={state.flightsTaken}
+            defaultOrigin={state.defaultOrigin}
             focusTripId={focusFlightTripId}
             onClearFocus={clearFlightFocus}
             onAddFareLog={handleAddFareLog}
             onDeleteFareLog={handleDeleteFareLog}
             onUpdateLegDate={handleUpdateLegDate}
+            onSaveFlightTaken={handleSaveFlightTaken}
+            onDeleteFlightTaken={handleDeleteFlightTaken}
           />
         )}
 
@@ -667,6 +875,23 @@ export function App() {
       )}
 
       {/* Modals & Drawers */}
+      <OnboardingModal
+        open={!state.onboardingCompleted && !cloudUser && !authModalOpen && !sharedTripPreview}
+        onComplete={handleCompleteOnboarding}
+        onOpenLogin={() => {
+          setAuthModalMode('login');
+          setAuthModalOpen(true);
+        }}
+      />
+
+      <AuthModal
+        open={authModalOpen}
+        currentState={state}
+        initialMode={authModalMode}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={handleAuthenticated}
+      />
+
       <TripFormModal
         open={tripModalOpen}
         defaultOrigin={state.defaultOrigin}
@@ -682,9 +907,19 @@ export function App() {
         open={settingsOpen}
         state={state}
         theme={theme}
+        cloudUser={cloudUser}
+        syncStatus={syncStatus}
         onChangeTheme={setTheme}
         onClose={() => setSettingsOpen(false)}
         onUpdateOrigin={handleUpdateOrigin}
+        onUpdateCurrency={handleUpdateCurrency}
+        onOpenAuth={() => {
+          setSettingsOpen(false);
+          setAuthModalMode('login');
+          setAuthModalOpen(true);
+        }}
+        onLogout={handleLogout}
+        onSyncNow={handleSyncNow}
         onBackupCompleted={handleBackupCompleted}
         onClearSampleFares={handleClearSampleFares}
         onImportState={handleImportState}
@@ -708,8 +943,8 @@ export function App() {
 
       <ConfirmDialog
         open={confirmResetOpen}
-        title="Reset to 2027 Starter Data?"
-        message="This replaces your current trips and checklists with the 6 default 2027 trips (14 countries). Consider exporting a JSON backup first."
+        title="Reset to Sample Trips?"
+        message="This replaces your current trips and checklists with the 6 default international 2027 templates. Consider exporting a JSON backup first."
         confirmLabel="Reset Data"
         onConfirm={handleConfirmReset}
         onCancel={() => setConfirmResetOpen(false)}

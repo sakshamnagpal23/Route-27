@@ -4,6 +4,22 @@ export type TripScope = 'international' | 'domestic';
 
 export type TransportMode = 'flight' | 'bus' | 'train' | 'road';
 
+export type FlightCabin = 'economy' | 'premium' | 'business' | 'first';
+
+export interface FlightTaken {
+  id: string;
+  airline: string;
+  flightNumber: string; // e.g., CX 695
+  from: string; // IATA
+  to: string; // IATA
+  date: string; // YYYY-MM-DD
+  price: number; // in user's home currency
+  seat?: string;
+  cabin?: FlightCabin;
+  bookingRef?: string;
+  notes?: string;
+}
+
 export type ExpenseCategory =
   | 'flights'
   | 'stays'
@@ -135,7 +151,11 @@ export interface CurrencyRate {
 export interface AppState {
   version: number;
   defaultOrigin: string;
+  defaultCurrency: string; // e.g. 'INR', 'HKD', 'USD'
+  profileName?: string;
+  onboardingCompleted: boolean;
   trips: Trip[];
+  flightsTaken: FlightTaken[];
   globalChecklist: ChecklistItem[];
   installBannerDismissed: boolean;
   lastUpdated: string;

@@ -20,6 +20,7 @@ import type {
   Trip,
   TripSplit,
 } from '../types/travel';
+import { getActiveCurrency } from '../utils/currency';
 import { formatINR, formatShortDate, generateId, getTodayISO } from '../utils/format';
 import { computeSplitSummary, formatSplitShareText } from '../utils/splitMath';
 
@@ -212,7 +213,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
       return;
     }
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
-      setFormError('Enter a valid amount in ₹.');
+      setFormError(`Enter a valid amount in ${getActiveCurrency().symbol}.`);
       return;
     }
 
@@ -525,7 +526,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
                     b.net > 1 ? 'text-[#15803D]' : b.net < -1 ? 'text-[#C2410C]' : 'text-[#6B7280]'
                   }`}
                 >
-                  {Math.abs(b.net) <= 1 ? '₹0' : `${b.net > 0 ? '+' : '-'}${formatINR(Math.abs(b.net))}`}
+                  {Math.abs(b.net) <= 1 ? formatINR(0) : `${b.net > 0 ? '+' : '-'}${formatINR(Math.abs(b.net))}`}
                 </span>
               </div>
             ))}
@@ -568,7 +569,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
             min={1}
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
-            placeholder="Total bill in ₹"
+            placeholder={`Total bill in ${getActiveCurrency().code}`}
             className="rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-xs font-bold tabular-nums text-[#111827] outline-none focus:border-[#0F766E]"
           />
         </div>

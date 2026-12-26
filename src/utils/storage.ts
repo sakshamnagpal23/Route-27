@@ -6,14 +6,16 @@ import type {
   ExpenseCategory,
   ExpenseItem,
   FareLog,
+  FlightCabin,
+  FlightTaken,
   SplitExpense,
   SplitSettlement,
   Trip,
   TripSplit,
 } from '../types/travel';
-import { BIR_NYE_TRIP, createStarterState, DEFAULT_CURRENCY_RATES } from '../data/starterData';
+import { createBlankState, createStarterState, DEFAULT_CURRENCY_RATES } from '../data/starterData';
 import { cleanAirportCode } from './deepLinks';
-import { syncSplitShareIntoTrip } from './splitMath';
+import { SUPPORTED_CURRENCIES } from './currency';
 
 export const STORAGE_KEY = 'route27_state_v1';
 
@@ -26,6 +28,9 @@ const VALID_CATEGORIES = new Set<ExpenseCategory>([
   'activities',
   'other',
 ]);
+
+const VALID_CABINS = new Set<FlightCabin>(['economy', 'premium', 'business', 'first']);
+const VALID_CURRENCIES = new Set(SUPPORTED_CURRENCIES.map((c) => c.code));
 
 function toFiniteNumber(value: unknown, fallback = 0): number {
   const n = typeof value === 'number' ? value : Number(value);
@@ -44,18 +49,9 @@ function quarantineCorruptRaw(raw: string): void {
   }
 }
 
-export function loadState(): AppState {
-  let raw: string | null = null;
-  try {
-    raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createStarterState();
-    const parsed = JSON.parse(raw) as Partial<AppState>;
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.trips)) {
-      quarantineCorruptRaw(raw);
-      return createStarterState();
-    }
-
-    const trips: Trip[] = [];
+export function normalizeState(parsed: Partial<AppState>): AppState {
+  const trips: Trip[] = [];
+  if (Array.isArray(parsed.trips)) {
     parsed.trips.forEach((entry, index) => {
       try {
         trips.push(normalizeTrip(entry, index));
@@ -63,67 +59,71 @@ export function loadState(): AppState {
         // Skip only malformed trip instead of wiping everything
       }
     });
+  }
 
-    if (trips.length === 0 && parsed.trips.length > 0) {
+  const rawCurrency =
+    typeof parsed.defaultCurrency === 'string' ? parsed.defaultCurrency.trim().toUpperCase() : 'INR';
+  const defaultCurrency = VALID_CURRENCIES.has(rawCurrency) ? rawCurrency : 'INR';
+
+  return {
+    version: 3,
+    defaultOrigin:
+      typeof parsed.defaultOrigin === 'string' && parsed.defaultOrigin.trim()
+        ? parsed.defaultOrigin.trim().toUpperCase()
+        : 'DEL',
+    defaultCurrency,
+    profileName:
+      typeof parsed.profileName === 'string' && parsed.profileName.trim()
+        ? parsed.profileName.trim()
+        : undefined,
+    // Existing saved states without the flag already belong to returning users -> keep true
+    onboardingCompleted:
+      typeof parsed.onboardingCompleted === 'boolean' ? parsed.onboardingCompleted : true,
+    trips,
+    flightsTaken: normalizeFlightsTaken(parsed.flightsTaken),
+    globalChecklist: Array.isArray(parsed.globalChecklist) ? parsed.globalChecklist : [],
+    installBannerDismissed: Boolean(parsed.installBannerDismissed),
+    lastUpdated: typeof parsed.lastUpdated === 'string' ? parsed.lastUpdated : new Date().toISOString(),
+    lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : undefined,
+    currencyRates: normalizeCurrencyRates(parsed.currencyRates),
+  };
+}
+
+export function loadState(): AppState {
+  let raw: string | null = null;
+  try {
+    raw = localStorage.getItem(STORAGE_KEY);
+    // Brand-new visitor -> clean welcome setup (no personal trips exposed!)
+    if (!raw) {
+      return createBlankState({
+        defaultOrigin: 'DEL',
+        defaultCurrency: 'INR',
+        includeSampleTrips: false,
+        onboardingCompleted: false,
+      });
+    }
+    const parsed = JSON.parse(raw) as Partial<AppState>;
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.trips)) {
       quarantineCorruptRaw(raw);
       return createStarterState();
     }
 
-    // One-time non-destructive addition/upgrade of Bir NYE trip for existing users
-    const birFlagKey = 'route27_added_bir_v1';
-    try {
-      const existingBirIdx = trips.findIndex((t) => t.id === BIR_NYE_TRIP.id);
-      if (existingBirIdx === -1 && !localStorage.getItem(birFlagKey)) {
-        trips.unshift(BIR_NYE_TRIP);
-        localStorage.setItem(birFlagKey, '1');
-      } else if (existingBirIdx !== -1 && trips[existingBirIdx].transportMode === 'flight' && trips[existingBirIdx].destinations[0] === 'DHM') {
-        trips[existingBirIdx] = {
-          ...trips[existingBirIdx],
-          transportMode: 'bus',
-          origin: 'Delhi',
-          destinations: ['Bir'],
-          targetFare: Math.round(4915 / 3),
-        };
-      }
-      // One-time enable auto-sync for Bir NYE so group bills flow into Trip Budget automatically
-      const birSyncFlagKey = 'route27_bir_autosync_v1';
-      const birNowIdx = trips.findIndex((t) => t.id === BIR_NYE_TRIP.id);
-      if (birNowIdx !== -1 && trips[birNowIdx].split && !localStorage.getItem(birSyncFlagKey)) {
-        const nextSplit = { ...trips[birNowIdx].split!, autoSyncToBudget: true };
-        trips[birNowIdx] = syncSplitShareIntoTrip(trips[birNowIdx], nextSplit);
-        localStorage.setItem(birSyncFlagKey, '1');
-      }
-      // One-time seed Day 1 & Day 2 journal for Bir NYE
-      const birJournalFlagKey = 'route27_bir_journal_v1';
-      if (birNowIdx !== -1 && !trips[birNowIdx].journal?.length && !localStorage.getItem(birJournalFlagKey)) {
-        trips[birNowIdx] = {
-          ...trips[birNowIdx],
-          journal: BIR_NYE_TRIP.journal,
-        };
-        localStorage.setItem(birJournalFlagKey, '1');
-      }
-    } catch {
-      // Ignore storage error
+    const normalized = normalizeState(parsed);
+    if (normalized.trips.length === 0 && parsed.trips.length > 0) {
+      quarantineCorruptRaw(raw);
+      return createStarterState();
     }
-
-    return {
-      version: 2,
-      defaultOrigin:
-        typeof parsed.defaultOrigin === 'string' && parsed.defaultOrigin.trim()
-          ? parsed.defaultOrigin.trim().toUpperCase()
-          : 'DEL',
-      trips,
-      globalChecklist: Array.isArray(parsed.globalChecklist) ? parsed.globalChecklist : [],
-      installBannerDismissed: Boolean(parsed.installBannerDismissed),
-      lastUpdated: typeof parsed.lastUpdated === 'string' ? parsed.lastUpdated : new Date().toISOString(),
-      lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : undefined,
-      currencyRates: normalizeCurrencyRates(parsed.currencyRates),
-    };
+    return normalized;
   } catch {
     if (raw) {
       quarantineCorruptRaw(raw);
     }
-    return createStarterState();
+    return createBlankState({
+      defaultOrigin: 'DEL',
+      defaultCurrency: 'INR',
+      includeSampleTrips: false,
+      onboardingCompleted: false,
+    });
   }
 }
 
@@ -146,6 +146,30 @@ function normalizeCurrencyRates(raw: unknown): CurrencyRate[] {
       rateToINR: Math.max(0.0001, toFiniteNumber(item.rateToINR, 1)),
     }));
   return valid.length > 0 ? valid : DEFAULT_CURRENCY_RATES;
+}
+
+function normalizeFlightsTaken(raw: unknown): FlightTaken[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((f): f is Partial<FlightTaken> => Boolean(f && typeof f === 'object'))
+    .map((f, idx) => ({
+      id: typeof f.id === 'string' && f.id ? f.id : `flt_${idx}_${Date.now()}`,
+      airline: typeof f.airline === 'string' ? f.airline.trim() : 'Airline',
+      flightNumber: typeof f.flightNumber === 'string' ? f.flightNumber.trim().toUpperCase() : '',
+      from: typeof f.from === 'string' ? f.from.trim().toUpperCase() : '',
+      to: typeof f.to === 'string' ? f.to.trim().toUpperCase() : '',
+      date: typeof f.date === 'string' ? f.date : new Date().toISOString().slice(0, 10),
+      price: Math.round(toPositiveOrZero(f.price, 0)),
+      seat: typeof f.seat === 'string' && f.seat.trim() ? f.seat.trim().toUpperCase() : undefined,
+      cabin:
+        typeof f.cabin === 'string' && VALID_CABINS.has(f.cabin as FlightCabin)
+          ? (f.cabin as FlightCabin)
+          : 'economy',
+      bookingRef:
+        typeof f.bookingRef === 'string' && f.bookingRef.trim() ? f.bookingRef.trim().toUpperCase() : undefined,
+      notes: typeof f.notes === 'string' && f.notes.trim() ? f.notes.trim() : undefined,
+    }))
+    .filter((f) => f.from && f.to);
 }
 
 function normalizeFareLogs(raw: unknown): FareLog[] {
@@ -302,12 +326,11 @@ export function normalizeTrip(trip: Partial<Trip>, index: number): Trip {
   if (!trip || typeof trip !== 'object') {
     throw new Error('Invalid trip entry');
   }
-  const origin = (typeof trip.origin === 'string' && trip.origin.trim() ? trip.origin : 'DEL').toUpperCase();
+  const origin = typeof trip.origin === 'string' && trip.origin.trim() ? trip.origin.trim() : 'DEL';
   const destinations = Array.isArray(trip.destinations)
     ? trip.destinations.filter((d): d is string => typeof d === 'string' && d.trim().length > 0)
     : [];
   const isRoundTrip = trip.isRoundTrip !== false;
-
   const countries = Array.isArray(trip.countries)
     ? trip.countries.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
     : [];
@@ -319,7 +342,6 @@ export function normalizeTrip(trip: Partial<Trip>, index: number): Trip {
       : inferredDomestic
         ? 'domestic'
         : 'international';
-
   const transportMode =
     trip.transportMode === 'bus' ||
     trip.transportMode === 'train' ||
@@ -334,7 +356,7 @@ export function normalizeTrip(trip: Partial<Trip>, index: number): Trip {
     scope,
     transportMode,
     countries,
-    origin,
+    origin: transportMode === 'flight' ? origin.toUpperCase() : origin,
     destinations,
     isRoundTrip,
     travelWindow: typeof trip.travelWindow === 'string' && trip.travelWindow ? trip.travelWindow : '2027',
@@ -413,27 +435,11 @@ export function validateAndParseImport(rawText: string): AppState {
     throw new Error('Backup JSON is missing the "trips" list.');
   }
 
-  const trips: Trip[] = [];
-  parsed.trips.forEach((entry, index) => {
-    try {
-      trips.push(normalizeTrip(entry, index));
-    } catch {
-      // Skip malformed entry
-    }
-  });
-
   return {
-    version: 2,
-    defaultOrigin:
-      typeof parsed.defaultOrigin === 'string' && parsed.defaultOrigin.trim()
-        ? parsed.defaultOrigin.trim().toUpperCase()
-        : 'DEL',
-    trips,
-    globalChecklist: Array.isArray(parsed.globalChecklist) ? parsed.globalChecklist : [],
-    installBannerDismissed: Boolean(parsed.installBannerDismissed),
+    ...normalizeState(parsed),
     lastUpdated: new Date().toISOString(),
     // Preserve imported backup timestamp or leave undefined (never fake "just now")
     lastBackupAt: typeof parsed.lastBackupAt === 'string' ? parsed.lastBackupAt : undefined,
-    currencyRates: normalizeCurrencyRates(parsed.currencyRates),
+    onboardingCompleted: true,
   };
 }
