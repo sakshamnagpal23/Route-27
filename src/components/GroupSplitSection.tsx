@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -25,6 +25,7 @@ import { computeSplitSummary, formatSplitShareText } from '../utils/splitMath';
 
 interface GroupSplitSectionProps {
   trips: Trip[];
+  focusTripId?: string | null;
   onUpdateTripSplit: (tripId: string, split: TripSplit) => void;
   onSyncSplitShareToBudget: (tripId: string, shareAmount: number) => void;
   onNotify: (msg: string) => void;
@@ -50,6 +51,7 @@ function createEmptySplit(): TripSplit {
 
 export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   trips,
+  focusTripId,
   onUpdateTripSplit,
   onSyncSplitShareToBudget,
   onNotify,
@@ -59,7 +61,15 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
     [trips]
   );
 
-  const [selectedTripId, setSelectedTripId] = useState<string>(sortedTrips[0]?.id || '');
+  const [selectedTripId, setSelectedTripId] = useState<string>(
+    focusTripId || sortedTrips[0]?.id || ''
+  );
+
+  useEffect(() => {
+    if (focusTripId) {
+      setSelectedTripId(focusTripId);
+    }
+  }, [focusTripId]);
   const activeTrip = sortedTrips.find((t) => t.id === selectedTripId) || sortedTrips[0];
   const split: TripSplit = activeTrip?.split || createEmptySplit();
 
@@ -383,20 +393,41 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
               </div>
             </div>
 
-            {myBalance.share > 0 && (
-              <button
-                type="button"
-                onClick={handleSyncToBudget}
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#0F766E]/25 bg-[#0F766E]/[0.06] px-3 py-2 text-xs font-semibold text-[#0F766E] transition hover:bg-[#0F766E]/12"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                {syncedExpense
-                  ? syncedExpense.amount === myBalance.share
-                    ? `Synced to Budget (${formatINR(syncedExpense.amount)})`
-                    : `Update Budget Share (${formatINR(syncedExpense.amount)} → ${formatINR(myBalance.share)})`
-                  : `Sync My Share (${formatINR(myBalance.share)}) to Budget`}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#0F766E]/20 bg-[#0F766E]/[0.05] px-3 py-2">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#111827]">
+                <input
+                  type="checkbox"
+                  checked={Boolean(split.autoSyncToBudget)}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    commitSplit({ ...split, autoSyncToBudget: checked });
+                    onNotify(
+                      checked
+                        ? 'Auto-sync ON — Trip card & Budget update live'
+                        : 'Auto-sync OFF — manual sync only'
+                    );
+                  }}
+                  className="h-4 w-4 rounded accent-[#0F766E]"
+                />
+                <span>Auto-link to Trip & Budget</span>
+              </label>
+
+              {!split.autoSyncToBudget && myBalance.share > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSyncToBudget}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#0F766E] px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-[#115E59]"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  {syncedExpense ? 'Update Now' : 'Sync Now'}
+                </button>
+              )}
+              {split.autoSyncToBudget && (
+                <span className="rounded-full bg-[#15803D]/12 px-2 py-0.5 text-[10px] font-bold text-[#15803D]">
+                  Live{syncedExpense ? ` · ${formatINR(syncedExpense.amount)}` : ''}
+                </span>
+              )}
+            </div>
           </>
         )}
       </section>

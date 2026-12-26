@@ -18,6 +18,7 @@ import {
   Trash2,
   TrendingDown,
   TrendingUp,
+  Users,
   X,
 } from 'lucide-react';
 import type { TransportMode, Trip, TripScope, TripStatus } from '../types/travel';
@@ -31,6 +32,7 @@ import {
   getLatestFare,
   getTrackedSpend,
 } from '../utils/format';
+import { computeSplitSummary } from '../utils/splitMath';
 
 interface ItineraryTabProps {
   trips: Trip[];
@@ -41,6 +43,7 @@ interface ItineraryTabProps {
   onRemoveCountry: (tripId: string, country: string) => void;
   onJumpToFlights: (tripId: string) => void;
   onJumpToChecklist: (tripId: string) => void;
+  onJumpToSplit: (tripId: string) => void;
   onExportIcs: (trip: Trip) => void;
   onShareTrip: (trip: Trip) => void;
 }
@@ -73,6 +76,7 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
   onRemoveCountry,
   onJumpToFlights,
   onJumpToChecklist,
+  onJumpToSplit,
   onExportIcs,
   onShareTrip,
 }) => {
@@ -273,6 +277,14 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
             const spent = getTrackedSpend(trip);
             const perDay = getCostPerDay(trip.budget, trip.days);
             const daysUntil = getDaysUntil(trip.departDate);
+            const splitSummary =
+              trip.split && trip.split.expenses.length > 0
+                ? computeSplitSummary(trip.split)
+                : null;
+            const mySplitBalance =
+              splitSummary && trip.split
+                ? splitSummary.balances.find((b) => b.memberId === trip.split?.members[0]?.id)
+                : null;
             const badge = STATUS_BADGE[trip.status];
             const mode: TransportMode = trip.transportMode || 'flight';
             const RouteIcon =
@@ -496,6 +508,23 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
                       </p>
                     </div>
                   </div>
+
+                  {/* Live Group Split Strip (auto-updated when bills are added) */}
+                  {splitSummary && mySplitBalance && (
+                    <button
+                      type="button"
+                      onClick={() => onJumpToSplit(trip.id)}
+                      className="mt-2.5 flex w-full items-center justify-between gap-2 rounded-xl border border-[#0F766E]/20 bg-[#0F766E]/[0.045] px-3 py-2 text-left text-xs transition hover:border-[#0F766E]/40"
+                    >
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-[#111827]">
+                        <Users className="h-3.5 w-3.5 text-[#0F766E]" />
+                        Group Total: <strong className="tabular-nums">{formatINR(splitSummary.totalSpend)}</strong>
+                      </span>
+                      <span className="font-bold tabular-nums text-[#0F766E]">
+                        Your share: {formatINR(mySplitBalance.share)} →
+                      </span>
+                    </button>
+                  )}
 
                   {/* Highlights & Visa note */}
                   {(trip.highlights || trip.visaNote) && (

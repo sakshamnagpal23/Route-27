@@ -11,6 +11,7 @@ import type {
 } from '../types/travel';
 import { BIR_NYE_TRIP, createStarterState, DEFAULT_CURRENCY_RATES } from '../data/starterData';
 import { cleanAirportCode } from './deepLinks';
+import { syncSplitShareIntoTrip } from './splitMath';
 
 export const STORAGE_KEY = 'route27_state_v1';
 
@@ -81,6 +82,14 @@ export function loadState(): AppState {
           destinations: ['Bir'],
           targetFare: Math.round(4915 / 3),
         };
+      }
+      // One-time enable auto-sync for Bir NYE so group bills flow into Trip Budget automatically
+      const birSyncFlagKey = 'route27_bir_autosync_v1';
+      const birNowIdx = trips.findIndex((t) => t.id === BIR_NYE_TRIP.id);
+      if (birNowIdx !== -1 && trips[birNowIdx].split && !localStorage.getItem(birSyncFlagKey)) {
+        const nextSplit = { ...trips[birNowIdx].split!, autoSyncToBudget: true };
+        trips[birNowIdx] = syncSplitShareIntoTrip(trips[birNowIdx], nextSplit);
+        localStorage.setItem(birSyncFlagKey, '1');
       }
     } catch {
       // Ignore storage error
@@ -218,7 +227,12 @@ function normalizeSplit(raw: unknown): TripSplit | undefined {
         .filter((s) => s.amount > 0 && memberIds.has(s.fromId) && memberIds.has(s.toId) && s.fromId !== s.toId)
     : [];
 
-  return { members, expenses, settlements };
+  return {
+    members,
+    expenses,
+    settlements,
+    autoSyncToBudget: Boolean(obj.autoSyncToBudget),
+  };
 }
 
 function migrateLegDates(

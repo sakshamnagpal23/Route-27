@@ -1,5 +1,5 @@
-import type { TripSplit } from '../types/travel';
-import { formatINR } from './format';
+import type { ExpenseItem, Trip, TripSplit } from '../types/travel';
+import { formatINR, getTodayISO } from './format';
 
 export interface MemberBalance {
   memberId: string;
@@ -152,4 +152,43 @@ export function formatSplitShareText(tripTitle: string, split: TripSplit): strin
     lines.push('', 'Everyone is settled up!');
   }
   return lines.join('\n');
+}
+
+export function getSplitSyncExpenseId(tripId: string): string {
+  return `exp_split_sync_${tripId}`;
+}
+
+export function syncSplitShareIntoTrip(trip: Trip, split: TripSplit): Trip {
+  if (!split.autoSyncToBudget) {
+    return { ...trip, split };
+  }
+  const syncId = getSplitSyncExpenseId(trip.id);
+  const summary = computeSplitSummary(split);
+  const myBalance = summary.balances.find((b) => b.memberId === split.members[0]?.id);
+  const share = myBalance ? Math.max(0, Math.round(myBalance.share)) : 0;
+
+  if (share <= 0) {
+    return {
+      ...trip,
+      split,
+      expenses: trip.expenses.filter((e) => e.id !== syncId),
+    };
+  }
+
+  const syncedItem: ExpenseItem = {
+    id: syncId,
+    title: 'Group Split (My Share)',
+    amount: share,
+    category: 'other',
+    date: getTodayISO(),
+  };
+
+  const exists = trip.expenses.some((e) => e.id === syncId);
+  return {
+    ...trip,
+    split,
+    expenses: exists
+      ? trip.expenses.map((e) => (e.id === syncId ? syncedItem : e))
+      : [...trip.expenses, syncedItem],
+  };
 }

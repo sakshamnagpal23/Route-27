@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeftRight,
   ChevronDown,
@@ -55,7 +55,18 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
   onNotify,
 }) => {
   const [viewMode, setViewMode] = useState<'overview' | 'split'>('overview');
+  const [splitTripId, setSplitTripId] = useState<string | null>(null);
   const [expandedTripId, setExpandedTripId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const openSplit = (event: Event) => {
+      const custom = event as CustomEvent<string>;
+      if (custom.detail) setSplitTripId(custom.detail);
+      setViewMode('split');
+    };
+    window.addEventListener('route27-open-split', openSplit);
+    return () => window.removeEventListener('route27-open-split', openSplit);
+  }, []);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('flights');
@@ -191,6 +202,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
       {viewMode === 'split' ? (
         <GroupSplitSection
           trips={trips}
+          focusTripId={splitTripId}
           onUpdateTripSplit={onUpdateTripSplit}
           onSyncSplitShareToBudget={onSyncSplitShareToBudget}
           onNotify={onNotify}

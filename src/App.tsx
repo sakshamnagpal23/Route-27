@@ -20,6 +20,7 @@ import type {
 import { createStarterState } from './data/starterData';
 import { loadState, saveState } from './utils/storage';
 import { generateId, getTodayISO } from './utils/format';
+import { getSplitSyncExpenseId, syncSplitShareIntoTrip } from './utils/splitMath';
 import { downloadTripIcs } from './utils/calendar';
 import { copyShareTripUrl, parseSharedTripFromHash } from './utils/shareTrip';
 import { InstallBanner } from './components/InstallBanner';
@@ -386,12 +387,14 @@ export function App() {
   const handleUpdateTripSplit = (tripId: string, split: TripSplit) => {
     updateState((prev) => ({
       ...prev,
-      trips: prev.trips.map((t) => (t.id === tripId ? { ...t, split } : t)),
+      trips: prev.trips.map((t) =>
+        t.id === tripId ? syncSplitShareIntoTrip(t, split) : t
+      ),
     }));
   };
 
   const handleSyncSplitShareToBudget = (tripId: string, shareAmount: number) => {
-    const syncId = `exp_split_sync_${tripId}`;
+    const syncId = getSplitSyncExpenseId(tripId);
     const rounded = Math.round(shareAmount);
     updateState((prev) => ({
       ...prev,
@@ -466,6 +469,11 @@ export function App() {
   const handleJumpToChecklist = (tripId: string) => {
     setFocusChecklistTripId(tripId);
     setActiveTab('checklists');
+  };
+
+  const handleJumpToSplit = (tripId: string) => {
+    setActiveTab('budget');
+    window.dispatchEvent(new CustomEvent('route27-open-split', { detail: tripId }));
   };
 
   const clearFlightFocus = useCallback(() => setFocusFlightTripId(null), []);
@@ -556,6 +564,7 @@ export function App() {
             onRemoveCountry={handleRemoveCountry}
             onJumpToFlights={handleJumpToFlights}
             onJumpToChecklist={handleJumpToChecklist}
+            onJumpToSplit={handleJumpToSplit}
             onExportIcs={handleExportIcs}
             onShareTrip={handleShareTrip}
           />

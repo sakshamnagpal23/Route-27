@@ -78,6 +78,7 @@ export interface TripSplit {
   members: SplitMember[];
   expenses: SplitExpense[];
   settlements: SplitSettlement[];
+  autoSyncToBudget?: boolean;
 }
 
 export interface Trip {

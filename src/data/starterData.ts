@@ -46,11 +46,20 @@ export const BIR_NYE_TRIP: Trip = {
     { id: 'c_bir_5', text: 'Sunset walk at landing site & Bir cafe hopping', done: false },
     { id: 'c_bir_6', text: 'Chokling Monastery & Deer Park Institute', done: false },
   ],
-  expenses: [],
+  expenses: [
+    {
+      id: 'exp_split_sync_trip_bir_nye_2026',
+      title: 'Group Split (My Share)',
+      amount: 6076,
+      category: 'other',
+      date: '2026-12-26',
+    },
+  ],
   links: [
     { id: 'l_bir_1', label: 'Madpackers Bir', url: 'https://www.madpackers.com/bir' },
   ],
   split: {
+    autoSyncToBudget: true,
     members: [
       { id: 'm_you', name: 'You' },
       { id: 'm_monica', name: 'Monica' },
