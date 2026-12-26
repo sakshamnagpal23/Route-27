@@ -1,4 +1,4 @@
-import { getAuthenticatedUser, jsonResponse, type Env } from '../_lib/auth';
+import { getAuthenticatedUser, isSameOriginRequest, jsonResponse, type Env } from '../_lib/auth';
 
 const MAX_STATE_BYTES = 1_000_000; // 1 MB safety limit
 
@@ -27,6 +27,9 @@ export const onRequestGet = async (context: { request: Request; env: Env }): Pro
 
 export const onRequestPut = async (context: { request: Request; env: Env }): Promise<Response> => {
   const { request, env } = context;
+  if (!isSameOriginRequest(request)) {
+    return jsonResponse({ error: 'Cross-origin request rejected.' }, 403);
+  }
   const user = await getAuthenticatedUser(env, request);
   if (!user) {
     return jsonResponse({ error: 'Not signed in.' }, 401);

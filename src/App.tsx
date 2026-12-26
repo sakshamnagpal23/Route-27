@@ -65,6 +65,29 @@ const NAV_ITEMS: { id: ActiveTab; label: string; icon: React.ComponentType<{ cla
   { id: 'budget', label: 'Budget', icon: Wallet },
 ];
 
+function mergeLocalWithCloud(local: AppState, cloud: AppState): { merged: AppState; addedLocalItems: number } {
+  const cloudTripIds = new Set(cloud.trips.map((t) => t.id));
+  const missingLocalTrips = local.trips.filter((t) => !cloudTripIds.has(t.id));
+
+  const cloudFlightIds = new Set(cloud.flightsTaken.map((f) => f.id));
+  const missingLocalFlights = local.flightsTaken.filter((f) => !cloudFlightIds.has(f.id));
+
+  const addedLocalItems = missingLocalTrips.length + missingLocalFlights.length;
+  if (addedLocalItems === 0) {
+    return { merged: cloud, addedLocalItems: 0 };
+  }
+
+  return {
+    merged: {
+      ...cloud,
+      trips: [...missingLocalTrips, ...cloud.trips],
+      flightsTaken: [...missingLocalFlights, ...cloud.flightsTaken],
+      lastUpdated: new Date().toISOString(),
+    },
+    addedLocalItems,
+  };
+}
+
 export function App() {
   const [state, setState] = useState<AppState>(() => {
     const loaded = loadState();
@@ -238,11 +261,25 @@ export function App() {
     setSyncStatus('synced');
 
     if (mode === 'login' && res.state) {
-      skipNextCloudPushRef.current = true;
-      setState(normalizeState(res.state));
-      showToast(`Signed in as ${res.user.name}`);
+      const cloudNormalized = normalizeState(res.state);
+      const { merged, addedLocalItems } = mergeLocalWithCloud(state, cloudNormalized);
+      if (addedLocalItems > 0) {
+        // Keep unique local trips/flights (like Bir) and sync the merged state back to cloud
+        setState(merged);
+        showToast(`Signed in & merged ${addedLocalItems} local item${addedLocalItems === 1 ? '' : 's'}`);
+      } else {
+        skipNextCloudPushRef.current = true;
+        setState(cloudNormalized);
+        showToast(`Signed in as ${res.user.name}`);
+      }
     } else if (mode === 'login') {
-      showToast(`Signed in as ${res.user.name}`);
+      // Cloud account had no saved state yet -> keep local data and sync it up
+      updateState((prev) => ({
+        ...prev,
+        profileName: res.user.name,
+        onboardingCompleted: true,
+      }));
+      showToast(`Signed in & uploaded local data`);
     } else {
       updateState((prev) => ({
         ...prev,

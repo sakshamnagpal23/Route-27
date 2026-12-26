@@ -1,5 +1,6 @@
 import {
   buildClearSessionCookie,
+  isSameOriginRequest,
   jsonResponse,
   parseCookie,
   SESSION_COOKIE,
@@ -9,6 +10,9 @@ import {
 
 export const onRequestPost = async (context: { request: Request; env: Env }): Promise<Response> => {
   const { request, env } = context;
+  if (!isSameOriginRequest(request)) {
+    return jsonResponse({ error: 'Cross-origin request rejected.' }, 403);
+  }
   const token = parseCookie(request.headers.get('Cookie'), SESSION_COOKIE);
   if (token) {
     const tokenHash = await sha256Hex(token);

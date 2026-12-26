@@ -158,3 +158,13 @@ export function normalizeEmail(raw: unknown): string {
 export function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
 }
+
+export function isSameOriginRequest(request: Request): boolean {
+  const origin = request.headers.get('Origin');
+  if (!origin) return true; // Non-browser / same-origin curl without Origin header
+  try {
+    return new URL(origin).origin === new URL(request.url).origin;
+  } catch {
+    return false;
+  }
+}

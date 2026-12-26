@@ -1,4 +1,4 @@
-const CACHE_NAME = 'route27-cache-v9';
+const CACHE_NAME = 'route27-cache-v10';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

@@ -1,6 +1,7 @@
 import {
   buildSessionCookie,
   createSession,
+  isSameOriginRequest,
   isValidEmail,
   jsonResponse,
   normalizeEmail,
@@ -10,6 +11,9 @@ import {
 
 export const onRequestPost = async (context: { request: Request; env: Env }): Promise<Response> => {
   const { request, env } = context;
+  if (!isSameOriginRequest(request)) {
+    return jsonResponse({ error: 'Cross-origin request rejected.' }, 403);
+  }
   let body: { email?: unknown; password?: unknown };
   try {
     body = (await request.json()) as typeof body;

@@ -3,6 +3,7 @@ import {
   createSession,
   generateRandomHex,
   hashPassword,
+  isSameOriginRequest,
   isValidEmail,
   jsonResponse,
   normalizeEmail,
@@ -13,6 +14,9 @@ const MAX_STATE_BYTES = 1_000_000; // 1 MB safety limit
 
 export const onRequestPost = async (context: { request: Request; env: Env }): Promise<Response> => {
   const { request, env } = context;
+  if (!isSameOriginRequest(request)) {
+    return jsonResponse({ error: 'Cross-origin request rejected.' }, 403);
+  }
   let body: { email?: unknown; password?: unknown; name?: unknown; initialState?: unknown };
   try {
     body = (await request.json()) as typeof body;
