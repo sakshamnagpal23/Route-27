@@ -30,6 +30,7 @@ interface BudgetTabProps {
   onDeleteExpense: (tripId: string, expenseId: string) => void;
   onUpdateCurrencyRate: (code: string, rateToINR: number) => void;
   onUpdateTripSplit: (tripId: string, split: TripSplit) => void;
+  onSyncSplitShareToBudget: (tripId: string, shareAmount: number) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -50,6 +51,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
   onDeleteExpense,
   onUpdateCurrencyRate,
   onUpdateTripSplit,
+  onSyncSplitShareToBudget,
   onNotify,
 }) => {
   const [viewMode, setViewMode] = useState<'overview' | 'split'>('overview');
@@ -190,6 +192,7 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
         <GroupSplitSection
           trips={trips}
           onUpdateTripSplit={onUpdateTripSplit}
+          onSyncSplitShareToBudget={onSyncSplitShareToBudget}
           onNotify={onNotify}
         />
       ) : (

@@ -19,7 +19,7 @@ import type {
 } from './types/travel';
 import { createStarterState } from './data/starterData';
 import { loadState, saveState } from './utils/storage';
-import { generateId } from './utils/format';
+import { generateId, getTodayISO } from './utils/format';
 import { downloadTripIcs } from './utils/calendar';
 import { copyShareTripUrl, parseSharedTripFromHash } from './utils/shareTrip';
 import { InstallBanner } from './components/InstallBanner';
@@ -390,6 +390,32 @@ export function App() {
     }));
   };
 
+  const handleSyncSplitShareToBudget = (tripId: string, shareAmount: number) => {
+    const syncId = `exp_split_sync_${tripId}`;
+    const rounded = Math.round(shareAmount);
+    updateState((prev) => ({
+      ...prev,
+      trips: prev.trips.map((t) => {
+        if (t.id !== tripId) return t;
+        const exists = t.expenses.some((e) => e.id === syncId);
+        const syncedItem: ExpenseItem = {
+          id: syncId,
+          title: 'Group Split (My Share)',
+          amount: rounded,
+          category: 'other',
+          date: getTodayISO(),
+        };
+        return {
+          ...t,
+          expenses: exists
+            ? t.expenses.map((e) => (e.id === syncId ? syncedItem : e))
+            : [...t.expenses, syncedItem],
+        };
+      }),
+    }));
+    showToast('Synced your share to Budget');
+  };
+
   // Settings
   const handleUpdateOrigin = (origin: string) => {
     updateState((prev) => ({ ...prev, defaultOrigin: origin }));
@@ -570,6 +596,7 @@ export function App() {
             onDeleteExpense={handleDeleteExpense}
             onUpdateCurrencyRate={handleUpdateCurrencyRate}
             onUpdateTripSplit={handleUpdateTripSplit}
+            onSyncSplitShareToBudget={handleSyncSplitShareToBudget}
             onNotify={showToast}
           />
         )}

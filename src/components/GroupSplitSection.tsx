@@ -1,9 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
   Copy,
+  Edit3,
   Plus,
+  RefreshCw,
+  Share2,
   Trash2,
   UserPlus,
   Users,
@@ -23,6 +26,7 @@ import { computeSplitSummary, formatSplitShareText } from '../utils/splitMath';
 interface GroupSplitSectionProps {
   trips: Trip[];
   onUpdateTripSplit: (tripId: string, split: TripSplit) => void;
+  onSyncSplitShareToBudget: (tripId: string, shareAmount: number) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -47,6 +51,7 @@ function createEmptySplit(): TripSplit {
 export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   trips,
   onUpdateTripSplit,
+  onSyncSplitShareToBudget,
   onNotify,
 }) => {
   const sortedTrips = useMemo(
@@ -59,6 +64,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   const split: TripSplit = activeTrip?.split || createEmptySplit();
 
   const [memberInput, setMemberInput] = useState('');
+  const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<ExpenseCategory>('flights');
@@ -68,6 +74,8 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   const [participantIds, setParticipantIds] = useState<string[]>([]);
   const [exactShares, setExactShares] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+
+  const formRef = useRef<HTMLFormElement | null>(null);
 
   if (!activeTrip) {
     return (
@@ -92,9 +100,43 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   const summary = computeSplitSummary(split);
   const myBalance = summary.balances.find((b) => b.memberId === split.members[0]?.id);
   const memberName = (id: string) => split.members.find((m) => m.id === id)?.name || 'Unknown';
+  const syncedExpense = activeTrip.expenses.find((e) => e.id === `exp_split_sync_${activeTrip.id}`);
 
   const commitSplit = (next: TripSplit) => {
     onUpdateTripSplit(activeTrip.id, next);
+  };
+
+  const resetForm = () => {
+    setEditingExpenseId(null);
+    setTitle('');
+    setAmount('');
+    setCategory('flights');
+    setDate(getTodayISO());
+    setPaidBy('');
+    setSplitMode('equal');
+    setParticipantIds([]);
+    setExactShares({});
+    setFormError(null);
+  };
+
+  const startEditExpense = (exp: SplitExpense) => {
+    setEditingExpenseId(exp.id);
+    setTitle(exp.title);
+    setAmount(String(exp.amount));
+    setCategory(exp.category);
+    setDate(exp.date);
+    setPaidBy(exp.paidBy);
+    setSplitMode(exp.splitMode);
+    setParticipantIds(exp.participantIds);
+    const sharesDraft: Record<string, string> = {};
+    if (exp.exactShares) {
+      for (const [mId, val] of Object.entries(exp.exactShares)) {
+        sharesDraft[mId] = String(val);
+      }
+    }
+    setExactShares(sharesDraft);
+    setFormError(null);
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   };
 
   const handleAddMember = (e: React.FormEvent) => {
@@ -139,7 +181,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   const toggleParticipant = (memberId: string) => {
     const current = effectiveParticipants;
     if (current.includes(memberId)) {
-      if (current.length <= 1) return; // Keep at least 1 person
+      if (current.length <= 1) return;
       setParticipantIds(current.filter((id) => id !== memberId));
     } else {
       setParticipantIds([...current, memberId]);
@@ -153,7 +195,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   );
   const exactDiff = numericAmount - exactTotal;
 
-  const handleAddSharedExpense = (e: React.FormEvent) => {
+  const handleSubmitExpense = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
       setFormError('Enter what this expense was for.');
@@ -179,8 +221,8 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
       }
     }
 
-    const newExp: SplitExpense = {
-      id: generateId('sp'),
+    const updatedExp: SplitExpense = {
+      id: editingExpenseId || generateId('sp'),
       title: title.trim(),
       amount: numericAmount,
       category,
@@ -191,12 +233,13 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
       exactShares: finalExactShares,
     };
 
-    commitSplit({ ...split, expenses: [...split.expenses, newExp] });
-    setTitle('');
-    setAmount('');
-    setExactShares({});
-    setFormError(null);
-    onNotify('Shared expense added');
+    const nextExpenses = editingExpenseId
+      ? split.expenses.map((item) => (item.id === editingExpenseId ? updatedExp : item))
+      : [...split.expenses, updatedExp];
+
+    commitSplit({ ...split, expenses: nextExpenses });
+    onNotify(editingExpenseId ? 'Shared expense updated' : 'Shared expense added');
+    resetForm();
   };
 
   const handleMarkSettled = (fromId: string, toId: string, settleAmount: number) => {
@@ -222,6 +265,30 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
     }
   };
 
+  const handleShareSummary = async () => {
+    const text = formatSplitShareText(activeTrip.title, split);
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Split Summary — ${activeTrip.title}`,
+          text,
+        });
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') return;
+      }
+    }
+    await handleCopySummary();
+  };
+
+  const handleSyncToBudget = () => {
+    if (!myBalance || myBalance.share <= 0) {
+      onNotify('Add a shared expense first to sync your share');
+      return;
+    }
+    onSyncSplitShareToBudget(activeTrip.id, myBalance.share);
+  };
+
   return (
     <div className="space-y-4">
       {/* Trip Selector */}
@@ -235,9 +302,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
               type="button"
               onClick={() => {
                 setSelectedTripId(t.id);
-                setPaidBy('');
-                setParticipantIds([]);
-                setFormError(null);
+                resetForm();
               }}
               className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
                 active
@@ -266,43 +331,73 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
               {split.expenses.length} shared {split.expenses.length === 1 ? 'bill' : 'bills'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleCopySummary}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-semibold text-[#0F766E] hover:border-[#0F766E]/40"
-          >
-            <Copy className="h-3.5 w-3.5" />
-            Copy
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleShareSummary}
+              aria-label="Share split summary"
+              title="Share to WhatsApp / Messages"
+              className="inline-flex items-center gap-1 rounded-xl bg-[#0F766E] px-3 py-2 text-xs font-semibold text-white shadow-xs hover:bg-[#115E59]"
+            >
+              <Share2 className="h-3.5 w-3.5" />
+              Share
+            </button>
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              aria-label="Copy split summary"
+              title="Copy summary"
+              className="inline-flex items-center justify-center rounded-xl border border-[#E5E7EB] bg-white p-2 text-[#0F766E] hover:border-[#0F766E]/40"
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
 
         {myBalance && (
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl border border-[#E5E7EB]/80 bg-[#FAF8F5] px-3 py-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
-                {myBalance.name}&apos;s Share
-              </p>
-              <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#111827]">
-                {formatINR(myBalance.share)}
-              </p>
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-xl border border-[#E5E7EB]/80 bg-[#FAF8F5] px-3 py-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                  {myBalance.name}&apos;s Share
+                </p>
+                <p className="mt-0.5 text-sm font-extrabold tabular-nums text-[#111827]">
+                  {formatINR(myBalance.share)}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#E5E7EB]/80 bg-[#FAF8F5] px-3 py-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                  {myBalance.net > 1 ? 'Gets Back' : myBalance.net < -1 ? 'You Owe' : 'Balance'}
+                </p>
+                <p
+                  className={`mt-0.5 text-sm font-extrabold tabular-nums ${
+                    myBalance.net > 1
+                      ? 'text-[#15803D]'
+                      : myBalance.net < -1
+                        ? 'text-[#C2410C]'
+                        : 'text-[#6B7280]'
+                  }`}
+                >
+                  {Math.abs(myBalance.net) <= 1 ? 'Settled' : formatINR(Math.abs(myBalance.net))}
+                </p>
+              </div>
             </div>
-            <div className="rounded-xl border border-[#E5E7EB]/80 bg-[#FAF8F5] px-3 py-2">
-              <p className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280]">
-                {myBalance.net > 1 ? 'Gets Back' : myBalance.net < -1 ? 'You Owe' : 'Balance'}
-              </p>
-              <p
-                className={`mt-0.5 text-sm font-extrabold tabular-nums ${
-                  myBalance.net > 1
-                    ? 'text-[#15803D]'
-                    : myBalance.net < -1
-                      ? 'text-[#C2410C]'
-                      : 'text-[#6B7280]'
-                }`}
+
+            {myBalance.share > 0 && (
+              <button
+                type="button"
+                onClick={handleSyncToBudget}
+                className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-[#0F766E]/25 bg-[#0F766E]/[0.06] px-3 py-2 text-xs font-semibold text-[#0F766E] transition hover:bg-[#0F766E]/12"
               >
-                {Math.abs(myBalance.net) <= 1 ? 'Settled' : formatINR(Math.abs(myBalance.net))}
-              </p>
-            </div>
-          </div>
+                <RefreshCw className="h-3.5 w-3.5" />
+                {syncedExpense
+                  ? syncedExpense.amount === myBalance.share
+                    ? `Synced to Budget (${formatINR(syncedExpense.amount)})`
+                    : `Update Budget Share (${formatINR(syncedExpense.amount)} → ${formatINR(myBalance.share)})`
+                  : `Sync My Share (${formatINR(myBalance.share)}) to Budget`}
+              </button>
+            )}
+          </>
         )}
       </section>
 
@@ -388,13 +483,9 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
             </div>
           )}
 
-          {/* Member net breakdown */}
           <div className="border-t border-[#E5E7EB]/80 pt-2.5 space-y-1">
             {summary.balances.map((b) => (
-              <div
-                key={b.memberId}
-                className="flex items-center justify-between text-[11.5px]"
-              >
+              <div key={b.memberId} className="flex items-center justify-between text-[11.5px]">
                 <span className="text-[#6B7280]">
                   <strong className="text-[#111827]">{b.name}</strong> · paid {formatINR(b.paid)} · share {formatINR(b.share)}
                 </span>
@@ -411,9 +502,22 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
         </section>
       )}
 
-      {/* Add Shared Expense Form */}
-      <form onSubmit={handleAddSharedExpense} className="card-editorial p-4 space-y-3">
-        <p className="text-sm font-bold text-[#111827]">Add Shared Expense</p>
+      {/* Add / Edit Shared Expense Form */}
+      <form ref={formRef} onSubmit={handleSubmitExpense} className="card-editorial p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-bold text-[#111827]">
+            {editingExpenseId ? 'Edit Shared Expense' : 'Add Shared Expense'}
+          </p>
+          {editingExpenseId && (
+            <button
+              type="button"
+              onClick={resetForm}
+              className="rounded-lg border border-[#E5E7EB] bg-[#FAF8F5] px-2.5 py-1 text-[11px] font-semibold text-[#6B7280] hover:text-[#111827]"
+            >
+              Cancel Edit
+            </button>
+          )}
+        </div>
         {formError && (
           <p className="rounded-xl bg-[#C2410C]/10 px-3 py-2 text-xs font-semibold text-[#C2410C]">
             {formError}
@@ -425,7 +529,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="e.g., Flights, Airport cab, Dinner"
+            placeholder="e.g., Flights, Volvo bus, Cafe bill"
             className="rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-xs text-[#111827] outline-none focus:border-[#0F766E]"
           />
           <input
@@ -478,7 +582,6 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
           </div>
         </div>
 
-        {/* Equal vs Exact toggle */}
         <div className="grid grid-cols-2 gap-1 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] p-1">
           <button
             type="button"
@@ -573,7 +676,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
           className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-[#0F766E] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#115E59]"
         >
           <Plus className="h-4 w-4" />
-          Add Shared Expense
+          {editingExpenseId ? 'Save Changes' : 'Add Shared Expense'}
         </button>
       </form>
 
@@ -582,47 +685,49 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
         <section className="card-editorial p-4 space-y-2.5">
           <h4 className="text-sm font-bold text-[#111827]">Group Activity</h4>
           <ul className="space-y-1.5">
-            {[...split.settlements]
-              .reverse()
-              .map((stl) => (
-                <li
-                  key={stl.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#15803D]/20 bg-[#15803D]/[0.05] px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <p className="font-semibold text-[#15803D]">
-                      {memberName(stl.fromId)} paid {memberName(stl.toId)}
-                    </p>
-                    <p className="text-[10.5px] text-[#6B7280]">
-                      Settlement · {formatShortDate(stl.date)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-bold tabular-nums text-[#15803D]">
-                      {formatINR(stl.amount)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        commitSplit({
-                          ...split,
-                          settlements: split.settlements.filter((s) => s.id !== stl.id),
-                        })
-                      }
-                      aria-label="Delete settlement"
-                      className="rounded-lg p-1 text-[#9CA3AF] hover:bg-[#C2410C]/10 hover:text-[#C2410C]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                </li>
-              ))}
+            {[...split.settlements].reverse().map((stl) => (
+              <li
+                key={stl.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-[#15803D]/20 bg-[#15803D]/[0.05] px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#15803D]">
+                    {memberName(stl.fromId)} paid {memberName(stl.toId)}
+                  </p>
+                  <p className="text-[10.5px] text-[#6B7280]">
+                    Settlement · {formatShortDate(stl.date)}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="font-bold tabular-nums text-[#15803D]">
+                    {formatINR(stl.amount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      commitSplit({
+                        ...split,
+                        settlements: split.settlements.filter((s) => s.id !== stl.id),
+                      })
+                    }
+                    aria-label="Delete settlement"
+                    className="rounded-lg p-1 text-[#9CA3AF] hover:bg-[#C2410C]/10 hover:text-[#C2410C]"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </li>
+            ))}
             {[...split.expenses]
               .sort((a, b) => b.date.localeCompare(a.date))
               .map((exp) => (
                 <li
                   key={exp.id}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB]/80 bg-[#FAF8F5] px-3 py-2 text-xs"
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+                    editingExpenseId === exp.id
+                      ? 'border-[#0F766E] bg-[#0F766E]/[0.05]'
+                      : 'border-[#E5E7EB]/80 bg-[#FAF8F5]'
+                  }`}
                 >
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-[#111827]">{exp.title}</p>
@@ -634,18 +739,27 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
                       · {formatShortDate(exp.date)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-bold tabular-nums text-[#111827]">
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="mr-1 font-bold tabular-nums text-[#111827]">
                       {formatINR(exp.amount)}
                     </span>
                     <button
                       type="button"
-                      onClick={() =>
+                      onClick={() => startEditExpense(exp)}
+                      aria-label={`Edit ${exp.title}`}
+                      className="rounded-lg p-1 text-[#9CA3AF] hover:bg-[#0F766E]/10 hover:text-[#0F766E]"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingExpenseId === exp.id) resetForm();
                         commitSplit({
                           ...split,
                           expenses: split.expenses.filter((item) => item.id !== exp.id),
-                        })
-                      }
+                        });
+                      }}
                       aria-label="Delete shared expense"
                       className="rounded-lg p-1 text-[#9CA3AF] hover:bg-[#C2410C]/10 hover:text-[#C2410C]"
                     >
