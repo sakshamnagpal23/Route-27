@@ -1,0 +1,120 @@
+export type TripStatus = 'planning' | 'watching' | 'booked' | 'completed';
+
+export type ExpenseCategory =
+  | 'flights'
+  | 'stays'
+  | 'transit'
+  | 'food'
+  | 'visas'
+  | 'activities'
+  | 'other';
+
+export interface FareLog {
+  id: string;
+  price: number;
+  date: string; // YYYY-MM-DD
+  airline: string;
+  stops: string;
+  notes?: string;
+  isSample?: boolean;
+}
+
+export interface ChecklistItem {
+  id: string;
+  text: string;
+  done: boolean;
+  category?: string;
+}
+
+export interface ExpenseItem {
+  id: string;
+  title: string;
+  amount: number;
+  category: ExpenseCategory;
+  date: string; // YYYY-MM-DD
+}
+
+export interface TripLink {
+  id: string;
+  label: string;
+  url: string;
+}
+
+// Group Expense Splitter (Splitwise / GPay Groups style)
+export interface SplitMember {
+  id: string;
+  name: string;
+}
+
+export type SplitMode = 'equal' | 'exact';
+
+export interface SplitExpense {
+  id: string;
+  title: string;
+  amount: number;
+  category: ExpenseCategory;
+  date: string; // YYYY-MM-DD
+  paidBy: string; // memberId
+  splitMode: SplitMode;
+  participantIds: string[]; // memberIds included in equal split
+  exactShares?: Record<string, number>; // memberId -> INR amount (when splitMode === 'exact')
+  notes?: string;
+}
+
+export interface SplitSettlement {
+  id: string;
+  fromId: string; // debtor memberId
+  toId: string; // creditor memberId
+  amount: number;
+  date: string; // YYYY-MM-DD
+  note?: string;
+}
+
+export interface TripSplit {
+  members: SplitMember[];
+  expenses: SplitExpense[];
+  settlements: SplitSettlement[];
+}
+
+export interface Trip {
+  id: string;
+  title: string;
+  countries: string[];
+  origin: string;
+  destinations: string[];
+  isRoundTrip: boolean;
+  travelWindow: string;
+  departDate: string; // YYYY-MM-DD
+  returnDate: string; // YYYY-MM-DD
+  days: number;
+  targetFare: number;
+  budget: number;
+  visaNote: string;
+  highlights: string;
+  status: TripStatus;
+  fareLogs: FareLog[];
+  checklist: ChecklistItem[];
+  expenses: ExpenseItem[];
+  legDates?: Record<string, string>; // key: leg index string ("0", "1", ...) -> YYYY-MM-DD
+  links?: TripLink[];
+  split?: TripSplit;
+}
+
+export interface CurrencyRate {
+  code: string;
+  name: string;
+  rateToINR: number; // 1 unit of foreign currency = rateToINR INR
+}
+
+export interface AppState {
+  version: number;
+  defaultOrigin: string;
+  trips: Trip[];
+  globalChecklist: ChecklistItem[];
+  installBannerDismissed: boolean;
+  lastUpdated: string;
+  lastBackupAt?: string;
+  currencyRates: CurrencyRate[];
+}
+
+export type ActiveTab = 'itinerary' | 'flights' | 'checklists' | 'budget';
