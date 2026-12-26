@@ -1,11 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Bus,
+  Car,
   ChevronDown,
   ChevronUp,
   ExternalLink,
   Plane,
   Plus,
   Search,
+  TrainFront,
   Trash2,
   TrendingDown,
   TrendingUp,
@@ -199,11 +202,17 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
       ) : (
         <div className="space-y-4">
           {visibleTrips.map((trip) => {
+            const mode = trip.transportMode || 'flight';
+            const isFlight = mode === 'flight';
+            const ModeIcon =
+              mode === 'bus' ? Bus : mode === 'train' ? TrainFront : mode === 'road' ? Car : Plane;
             const tripAirportChoices = selectedAirports[trip.id];
             const links = buildFlightDeepLinks(trip, tripAirportChoices);
-            const slashStops = trip.destinations
-              .map((raw, idx) => ({ idx, options: getAirportOptions(raw) }))
-              .filter((s) => s.options.length > 1);
+            const slashStops = isFlight
+              ? trip.destinations
+                  .map((raw, idx) => ({ idx, options: getAirportOptions(raw) }))
+                  .filter((s) => s.options.length > 1)
+              : [];
 
             const latest = getLatestFare(trip);
             const lowest = getLowestFare(trip);
@@ -230,7 +239,7 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                       <span className="text-xs text-[#6B7280]">· {trip.travelWindow}</span>
                     </div>
                     <p className="mt-0.5 inline-flex items-center gap-1.5 text-xs font-semibold tracking-wide text-[#0F766E]">
-                      <Plane className="h-3.5 w-3.5" />
+                      <ModeIcon className="h-3.5 w-3.5" />
                       {formatRoute(trip)}
                     </p>
                     <p className="mt-0.5 text-[11px] text-[#6B7280]">
@@ -323,30 +332,76 @@ export const FlightsTab: React.FC<FlightsTabProps> = ({
                 )}
 
                 {/* Live Deep Links + Log Price CTA */}
-                {links.primaryIsFirstLegOnly && (
+                {isFlight && links.primaryIsFirstLegOnly && (
                   <p className="text-[10.5px] font-medium text-[#6B7280]">
                     Note: One-way multi-city route — Skyscanner opens first leg ({links.primaryFrom} → {links.primaryTo}); use individual legs below for each hop.
                   </p>
                 )}
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  <a
-                    href={links.googleFlightsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs font-semibold text-[#111827] transition hover:border-[#0F766E]/50 hover:bg-[#0F766E]/6"
-                  >
-                    Google Flights
-                    <ExternalLink className="h-3.5 w-3.5 text-[#0F766E]" />
-                  </a>
-                  <a
-                    href={links.skyscannerUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs font-semibold text-[#111827] transition hover:border-[#0F766E]/50 hover:bg-[#0F766E]/6"
-                  >
-                    {links.primaryIsFirstLegOnly ? 'Skyscanner (1st leg)' : 'Skyscanner'}
-                    <ExternalLink className="h-3.5 w-3.5 text-[#0F766E]" />
-                  </a>
+                  {isFlight ? (
+                    <>
+                      <a
+                        href={links.googleFlightsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs font-semibold text-[#111827] transition hover:border-[#0F766E]/50 hover:bg-[#0F766E]/6"
+                      >
+                        Google Flights
+                        <ExternalLink className="h-3.5 w-3.5 text-[#0F766E]" />
+                      </a>
+                      <a
+                        href={links.skyscannerUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs font-semibold text-[#111827] transition hover:border-[#0F766E]/50 hover:bg-[#0F766E]/6"
+                      >
+                        {links.primaryIsFirstLegOnly ? 'Skyscanner (1st leg)' : 'Skyscanner'}
+                        <ExternalLink className="h-3.5 w-3.5 text-[#0F766E]" />
+                      </a>
+                    </>
+                  ) : mode === 'bus' ? (
+                    <>
+                      <a
+                        href="https://www.redbus.in/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs font-semibold text-[#111827] transition hover:border-[#0F766E]/50 hover:bg-[#0F766E]/6"
+                      >
+                        redBus
+                        <ExternalLink className="h-3.5 w-3.5 text-[#0F766E]" />
+                      </a>
+                      <a
+                        href="https://www.makemytrip.com/bus-tickets/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs font-semibold text-[#111827] transition hover:border-[#0F766E]/50 hover:bg-[#0F766E]/6"
+                      >
+                        MMT Bus
+                        <ExternalLink className="h-3.5 w-3.5 text-[#0F766E]" />
+                      </a>
+                    </>
+                  ) : (
+                    <>
+                      <a
+                        href="https://www.irctc.co.in/"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs font-semibold text-[#111827] transition hover:border-[#0F766E]/50 hover:bg-[#0F766E]/6"
+                      >
+                        {mode === 'train' ? 'IRCTC' : 'Google Maps'}
+                        <ExternalLink className="h-3.5 w-3.5 text-[#0F766E]" />
+                      </a>
+                      <a
+                        href={`https://www.google.com/search?q=${encodeURIComponent(`${trip.origin} to ${trip.destinations[0] || ''} ${mode}`)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs font-semibold text-[#111827] transition hover:border-[#0F766E]/50 hover:bg-[#0F766E]/6"
+                      >
+                        Search {mode}
+                        <ExternalLink className="h-3.5 w-3.5 text-[#0F766E]" />
+                      </a>
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() => openLogForm(trip)}

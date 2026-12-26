@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, CheckSquare, Globe2, Link2, Plane, Plus, X } from 'lucide-react';
-import type { ChecklistItem, Trip, TripLink, TripScope, TripStatus } from '../types/travel';
+import type { ChecklistItem, TransportMode, Trip, TripLink, TripScope, TripStatus } from '../types/travel';
 import { generateId } from '../utils/format';
 
 interface TripFormModalProps {
@@ -27,6 +27,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
 }) => {
   const [title, setTitle] = useState('');
   const [scope, setScope] = useState<TripScope>('international');
+  const [transportMode, setTransportMode] = useState<TransportMode>('flight');
   const [countries, setCountries] = useState<string[]>([]);
   const [countryInput, setCountryInput] = useState('');
   const [origin, setOrigin] = useState(defaultOrigin);
@@ -53,6 +54,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
     if (editingTrip) {
       setTitle(editingTrip.title);
       setScope(editingTrip.scope === 'domestic' ? 'domestic' : 'international');
+      setTransportMode(editingTrip.transportMode || 'flight');
       setCountries(editingTrip.countries);
       setOrigin(editingTrip.origin);
       setDestinationsText(editingTrip.destinations.join(', '));
@@ -71,6 +73,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
     } else {
       setTitle('');
       setScope('international');
+      setTransportMode('flight');
       setCountries([]);
       setOrigin(defaultOrigin || 'DEL');
       setDestinationsText('');
@@ -191,9 +194,10 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
       id: editingTrip ? editingTrip.id : generateId('trip'),
       title: trimmedTitle,
       scope,
+      transportMode,
       countries: finalCountries,
-      origin: (origin.trim().toUpperCase() || defaultOrigin || 'DEL').slice(0, 5),
-      destinations: parsedDests,
+      origin: transportMode === 'flight' ? (origin.trim().toUpperCase() || defaultOrigin || 'DEL').slice(0, 5) : (origin.trim() || 'Delhi'),
+      destinations: transportMode === 'flight' ? parsedDests : destinationsText.split(',').map((d) => d.trim()).filter(Boolean),
       isRoundTrip,
       travelWindow: travelWindow.trim() || '2027',
       departDate: departDate || '2027-07-10',
@@ -365,12 +369,12 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
             </div>
           </div>
 
-          {/* Route & Airports */}
+          {/* Route & Transport Mode */}
           <div className="rounded-2xl border border-[#E5E7EB] bg-white p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5 text-xs font-semibold text-[#111827]">
                 <Plane className="h-3.5 w-3.5 text-[#0F766E]" />
-                Flight Route
+                Travel Mode & Route
               </span>
               <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#6B7280]">
                 <input
@@ -379,8 +383,24 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
                   onChange={(e) => setIsRoundTrip(e.target.checked)}
                   className="h-4 w-4 rounded accent-[#0F766E]"
                 />
-                Round-trip / Return to origin
+                Round-trip
               </label>
+            </div>
+            <div className="grid grid-cols-4 gap-1 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] p-1">
+              {(['flight', 'bus', 'train', 'road'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setTransportMode(m)}
+                  className={`rounded-lg py-1.5 text-[11px] font-bold capitalize transition ${
+                    transportMode === m
+                      ? 'bg-white text-[#111827] shadow-2xs'
+                      : 'text-[#6B7280] hover:text-[#111827]'
+                  }`}
+                >
+                  {m}
+                </button>
+              ))}
             </div>
             <div className="grid grid-cols-3 gap-2.5">
               <div>
@@ -388,22 +408,33 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
                 <input
                   type="text"
                   value={origin}
-                  onChange={(e) => setOrigin(e.target.value.toUpperCase())}
-                  maxLength={5}
-                  placeholder="DEL"
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-sm font-bold uppercase tracking-wider text-[#111827] outline-none focus:border-[#0F766E]"
+                  onChange={(e) =>
+                    setOrigin(transportMode === 'flight' ? e.target.value.toUpperCase() : e.target.value)
+                  }
+                  placeholder={transportMode === 'flight' ? 'DEL' : 'Delhi'}
+                  className={`w-full rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-sm font-bold text-[#111827] outline-none focus:border-[#0F766E] ${
+                    transportMode === 'flight' ? 'uppercase tracking-wider' : ''
+                  }`}
                 />
               </div>
               <div className="col-span-2">
                 <label className="mb-1 block text-[11px] font-medium text-[#6B7280]">
-                  Destination IATA(s) — use `/` for alternates
+                  {transportMode === 'flight'
+                    ? 'Destination IATA(s) — use `/` for alternates'
+                    : 'Destination(s), comma-separated'}
                 </label>
                 <input
                   type="text"
                   value={destinationsText}
-                  onChange={(e) => setDestinationsText(e.target.value.toUpperCase())}
-                  placeholder="HAN, DAD, SGN or CEB/MNL"
-                  className="w-full rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-sm font-semibold uppercase tracking-wide text-[#111827] placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-[#9CA3AF] outline-none focus:border-[#0F766E]"
+                  onChange={(e) =>
+                    setDestinationsText(
+                      transportMode === 'flight' ? e.target.value.toUpperCase() : e.target.value
+                    )
+                  }
+                  placeholder={transportMode === 'flight' ? 'HAN, DAD, SGN or CEB/MNL' : 'Bir'}
+                  className={`w-full rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-sm font-semibold text-[#111827] placeholder:font-normal placeholder:normal-case placeholder:tracking-normal placeholder:text-[#9CA3AF] outline-none focus:border-[#0F766E] ${
+                    transportMode === 'flight' ? 'uppercase tracking-wide' : ''
+                  }`}
                 />
               </div>
             </div>
@@ -465,7 +496,15 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
           {/* Target Fare & Total Budget */}
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#111827]">Target Flight Fare (₹)</label>
+              <label className="mb-1 block text-xs font-semibold text-[#111827]">
+                {transportMode === 'bus'
+                  ? 'Target Bus Fare (₹)'
+                  : transportMode === 'train'
+                    ? 'Target Train Fare (₹)'
+                    : transportMode === 'road'
+                      ? 'Fuel / Road Est. (₹)'
+                      : 'Target Flight Fare (₹)'}
+              </label>
               <input
                 type="number"
                 min={0}

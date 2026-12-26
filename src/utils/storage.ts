@@ -66,12 +66,21 @@ export function loadState(): AppState {
       return createStarterState();
     }
 
-    // One-time non-destructive addition of Bir NYE trip for existing users
+    // One-time non-destructive addition/upgrade of Bir NYE trip for existing users
     const birFlagKey = 'route27_added_bir_v1';
     try {
-      if (!localStorage.getItem(birFlagKey) && !trips.some((t) => t.id === BIR_NYE_TRIP.id)) {
+      const existingBirIdx = trips.findIndex((t) => t.id === BIR_NYE_TRIP.id);
+      if (existingBirIdx === -1 && !localStorage.getItem(birFlagKey)) {
         trips.unshift(BIR_NYE_TRIP);
         localStorage.setItem(birFlagKey, '1');
+      } else if (existingBirIdx !== -1 && trips[existingBirIdx].transportMode === 'flight' && trips[existingBirIdx].destinations[0] === 'DHM') {
+        trips[existingBirIdx] = {
+          ...trips[existingBirIdx],
+          transportMode: 'bus',
+          origin: 'Delhi',
+          destinations: ['Bir'],
+          targetFare: Math.round(4915 / 3),
+        };
       }
     } catch {
       // Ignore storage error
@@ -259,10 +268,19 @@ export function normalizeTrip(trip: Partial<Trip>, index: number): Trip {
         ? 'domestic'
         : 'international';
 
+  const transportMode =
+    trip.transportMode === 'bus' ||
+    trip.transportMode === 'train' ||
+    trip.transportMode === 'road' ||
+    trip.transportMode === 'flight'
+      ? trip.transportMode
+      : 'flight';
+
   return {
     id: typeof trip.id === 'string' && trip.id ? trip.id : `trip_${index}_${Date.now()}`,
     title: typeof trip.title === 'string' && trip.title.trim() ? trip.title.trim() : 'Untitled Trip',
     scope,
+    transportMode,
     countries,
     origin,
     destinations,

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import {
   ArrowRight,
+  Bus,
   CalendarDays,
   CalendarPlus,
+  Car,
   CheckCircle2,
   Compass,
   Edit3,
@@ -12,12 +14,13 @@ import {
   Plane,
   Plus,
   Share2,
+  TrainFront,
   Trash2,
   TrendingDown,
   TrendingUp,
   X,
 } from 'lucide-react';
-import type { Trip, TripScope, TripStatus } from '../types/travel';
+import type { TransportMode, Trip, TripScope, TripStatus } from '../types/travel';
 import {
   formatCompactINR,
   formatINR,
@@ -271,7 +274,18 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
             const perDay = getCostPerDay(trip.budget, trip.days);
             const daysUntil = getDaysUntil(trip.departDate);
             const badge = STATUS_BADGE[trip.status];
-            const firstPlace = trip.countries[0] || trip.title;
+            const mode: TransportMode = trip.transportMode || 'flight';
+            const RouteIcon =
+              mode === 'bus' ? Bus : mode === 'train' ? TrainFront : mode === 'road' ? Car : Plane;
+            const fareLabel =
+              mode === 'bus'
+                ? 'Target Bus Fare'
+                : mode === 'train'
+                  ? 'Target Train Fare'
+                  : mode === 'road'
+                    ? 'Fuel / Road Est.'
+                    : 'Target Flight Fare';
+            const firstPlace = trip.scope === 'domestic' ? trip.title : trip.countries[0] || trip.title;
             const countdownLabel =
               trip.status === 'completed' || daysUntil === null
                 ? null
@@ -426,7 +440,7 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
                         }}
                         className="inline-flex items-center gap-0.5 rounded-full border border-dashed border-[#D1D5DB] px-2 py-0.5 text-[11px] font-medium text-[#6B7280] transition hover:border-[#0F766E] hover:text-[#0F766E]"
                       >
-                        <Plus className="h-3 w-3" /> Country
+                        <Plus className="h-3 w-3" /> {trip.scope === 'domestic' ? 'Stop' : 'Country'}
                       </button>
                     )}
                   </div>
@@ -434,7 +448,7 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
                   {/* Route strip */}
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E5E7EB]/80 bg-[#FAF8F5] px-3 py-2">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wide text-[#111827]">
-                      <Plane className="h-3.5 w-3.5 text-[#0F766E]" />
+                      <RouteIcon className="h-3.5 w-3.5 text-[#0F766E]" />
                       {formatRoute(trip)}
                     </span>
                     {latestFare && delta !== null ? (
@@ -468,7 +482,7 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
                   {/* Target vs Budget row */}
                   <div className="mt-3 grid grid-cols-2 gap-2.5 text-xs">
                     <div className="rounded-xl border border-[#E5E7EB]/70 bg-white px-3 py-2">
-                      <p className="text-[10.5px] font-medium text-[#6B7280]">Target Flight Fare</p>
+                      <p className="text-[10.5px] font-medium text-[#6B7280]">{fareLabel}</p>
                       <p className="mt-0.5 text-sm font-bold tabular-nums text-[#111827]">
                         {formatINR(trip.targetFare)}
                       </p>

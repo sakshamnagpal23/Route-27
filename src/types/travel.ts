@@ -2,6 +2,8 @@ export type TripStatus = 'planning' | 'watching' | 'booked' | 'completed';
 
 export type TripScope = 'international' | 'domestic';
 
+export type TransportMode = 'flight' | 'bus' | 'train' | 'road';
+
 export type ExpenseCategory =
   | 'flights'
   | 'stays'
@@ -82,6 +84,7 @@ export interface Trip {
   id: string;
   title: string;
   scope?: TripScope; // defaults to 'international' for backward compatibility
+  transportMode?: TransportMode; // defaults to 'flight'
   countries: string[];
   origin: string;
   destinations: string[];

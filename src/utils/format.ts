@@ -57,7 +57,21 @@ export function getDaysUntil(isoDate: string): number | null {
   return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-export function formatRoute(trip: Pick<Trip, 'origin' | 'destinations' | 'isRoundTrip'>): string {
+export function formatRoute(
+  trip: Pick<Trip, 'origin' | 'destinations' | 'isRoundTrip' | 'transportMode'>
+): string {
+  const isFlight = !trip.transportMode || trip.transportMode === 'flight';
+  if (!isFlight) {
+    const orig = (trip.origin || 'Delhi').trim();
+    const dests = trip.destinations.map((d) => d.trim()).filter(Boolean);
+    if (dests.length === 0) return orig;
+    if (dests.length === 1 && trip.isRoundTrip) return `${orig} ⇄ ${dests[0]}`;
+    if (dests.length === 1) return `${orig} → ${dests[0]}`;
+    const chain = [orig, ...dests];
+    if (trip.isRoundTrip) chain.push(orig);
+    return chain.join(' → ');
+  }
+
   const origin = cleanAirportCode(trip.origin || 'DEL', 'DEL');
   const dests = trip.destinations
     .map((d) => {
