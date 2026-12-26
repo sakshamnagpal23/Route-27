@@ -487,7 +487,14 @@ export const BudgetTab: React.FC<BudgetTabProps> = ({
                 className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition hover:bg-[#FAF8F5]/60"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-bold text-[#111827]">{trip.title}</p>
+                  <p className="flex items-center gap-1.5 text-sm font-bold text-[#111827]">
+                    <span className="truncate">{trip.title}</span>
+                    {trip.scope === 'domestic' && (
+                      <span className="shrink-0 rounded-full border border-[#C2410C]/20 bg-[#C2410C]/8 px-1.5 py-0.5 text-[9.5px] font-semibold text-[#C2410C]">
+                        India
+                      </span>
+                    )}
+                  </p>
                   <p className="text-[11px] text-[#6B7280]">
                     {trip.expenses.length} logged ·{' '}
                     {diff >= 0 ? `${formatINR(diff)} left` : `${formatINR(Math.abs(diff))} over budget`}

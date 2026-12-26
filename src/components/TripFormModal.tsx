@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Calendar, CheckSquare, Globe2, Link2, Plane, Plus, X } from 'lucide-react';
-import type { ChecklistItem, Trip, TripLink, TripStatus } from '../types/travel';
+import type { ChecklistItem, Trip, TripLink, TripScope, TripStatus } from '../types/travel';
 import { generateId } from '../utils/format';
 
 interface TripFormModalProps {
@@ -26,6 +26,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
   onSave,
 }) => {
   const [title, setTitle] = useState('');
+  const [scope, setScope] = useState<TripScope>('international');
   const [countries, setCountries] = useState<string[]>([]);
   const [countryInput, setCountryInput] = useState('');
   const [origin, setOrigin] = useState(defaultOrigin);
@@ -51,6 +52,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
     if (!open) return;
     if (editingTrip) {
       setTitle(editingTrip.title);
+      setScope(editingTrip.scope === 'domestic' ? 'domestic' : 'international');
       setCountries(editingTrip.countries);
       setOrigin(editingTrip.origin);
       setDestinationsText(editingTrip.destinations.join(', '));
@@ -68,6 +70,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
       setLinks(editingTrip.links || []);
     } else {
       setTitle('');
+      setScope('international');
       setCountries([]);
       setOrigin(defaultOrigin || 'DEL');
       setDestinationsText('');
@@ -187,6 +190,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
     const savedTrip: Trip = {
       id: editingTrip ? editingTrip.id : generateId('trip'),
       title: trimmedTitle,
+      scope,
       countries: finalCountries,
       origin: (origin.trim().toUpperCase() || defaultOrigin || 'DEL').slice(0, 5),
       destinations: parsedDests,
@@ -251,6 +255,35 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
               {error}
             </div>
           )}
+
+          {/* Scope Toggle: International vs Local (India) */}
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-[#E5E7EB] bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setScope('international')}
+              className={`rounded-lg py-2 text-xs font-bold transition ${
+                scope === 'international'
+                  ? 'bg-[#0F766E] text-white shadow-2xs'
+                  : 'text-[#6B7280] hover:text-[#111827]'
+              }`}
+            >
+              International
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setScope('domestic');
+                if (countries.length === 0) setCountries(['India']);
+              }}
+              className={`rounded-lg py-2 text-xs font-bold transition ${
+                scope === 'domestic'
+                  ? 'bg-[#0F766E] text-white shadow-2xs'
+                  : 'text-[#6B7280] hover:text-[#111827]'
+              }`}
+            >
+              Local (India)
+            </button>
+          </div>
 
           {/* Title & Status */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

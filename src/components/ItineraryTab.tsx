@@ -17,7 +17,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
-import type { Trip, TripStatus } from '../types/travel';
+import type { Trip, TripScope, TripStatus } from '../types/travel';
 import {
   formatCompactINR,
   formatINR,
@@ -73,20 +73,31 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
   onExportIcs,
   onShareTrip,
 }) => {
+  const [scopeFilter, setScopeFilter] = useState<'all' | TripScope>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | TripStatus>('all');
   const [addingCountryFor, setAddingCountryFor] = useState<string | null>(null);
   const [countryDraft, setCountryDraft] = useState('');
 
   const sortedTrips = [...trips].sort((a, b) => a.departDate.localeCompare(b.departDate));
-  const filteredTrips =
-    statusFilter === 'all' ? sortedTrips : sortedTrips.filter((t) => t.status === statusFilter);
+  const intlCount = trips.filter((t) => (t.scope || 'international') === 'international').length;
+  const domesticCount = trips.filter((t) => t.scope === 'domestic').length;
 
-  const uniqueCountries = new Set(trips.flatMap((t) => t.countries.map((c) => c.toLowerCase()))).size;
-  const totalDays = trips.reduce((sum, t) => sum + t.days, 0);
-  const totalBudget = trips.reduce((sum, t) => sum + t.budget, 0);
+  const scopedTrips =
+    scopeFilter === 'all'
+      ? sortedTrips
+      : sortedTrips.filter((t) => (t.scope || 'international') === scopeFilter);
+
+  const filteredTrips =
+    statusFilter === 'all' ? scopedTrips : scopedTrips.filter((t) => t.status === statusFilter);
+
+  const uniqueCountries = new Set(
+    scopedTrips.flatMap((t) => t.countries.map((c) => c.toLowerCase()))
+  ).size;
+  const totalDays = scopedTrips.reduce((sum, t) => sum + t.days, 0);
+  const totalBudget = scopedTrips.reduce((sum, t) => sum + t.budget, 0);
 
   // Next upcoming trip
-  const nextTrip = sortedTrips.find((t) => {
+  const nextTrip = scopedTrips.find((t) => {
     const days = getDaysUntil(t.departDate);
     return t.status !== 'completed' && days !== null && days >= 0;
   });
@@ -125,12 +136,14 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
 
         <div className="mt-4 grid grid-cols-4 gap-2">
           <div className="rounded-xl border border-[#E5E7EB]/80 bg-[#FAF8F5] px-2.5 py-2.5 text-center">
-            <p className="text-lg font-extrabold tabular-nums text-[#111827]">{trips.length}</p>
+            <p className="text-lg font-extrabold tabular-nums text-[#111827]">{scopedTrips.length}</p>
             <p className="text-[10.5px] font-medium text-[#6B7280]">Trips</p>
           </div>
           <div className="rounded-xl border border-[#E5E7EB]/80 bg-[#FAF8F5] px-2.5 py-2.5 text-center">
             <p className="text-lg font-extrabold tabular-nums text-[#0F766E]">{uniqueCountries}</p>
-            <p className="text-[10.5px] font-medium text-[#6B7280]">Countries</p>
+            <p className="text-[10.5px] font-medium text-[#6B7280]">
+              {scopeFilter === 'domestic' ? 'Region' : 'Countries'}
+            </p>
           </div>
           <div className="rounded-xl border border-[#E5E7EB]/80 bg-[#FAF8F5] px-2.5 py-2.5 text-center">
             <p className="text-lg font-extrabold tabular-nums text-[#111827]">{totalDays}</p>
@@ -142,6 +155,30 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
             </p>
             <p className="text-[10.5px] font-medium text-[#6B7280]">Budget</p>
           </div>
+        </div>
+
+        {/* Scope switcher: All / International / Local (India) */}
+        <div className="mt-3.5 grid grid-cols-3 gap-1 rounded-2xl border border-[#E5E7EB] bg-[#FAF8F5] p-1">
+          {(
+            [
+              { id: 'all', label: `All (${trips.length})` },
+              { id: 'international', label: `Intl (${intlCount})` },
+              { id: 'domestic', label: `India (${domesticCount})` },
+            ] as const
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setScopeFilter(opt.id)}
+              className={`rounded-xl py-1.5 text-xs font-bold transition ${
+                scopeFilter === opt.id
+                  ? 'bg-white text-[#111827] shadow-2xs'
+                  : 'text-[#6B7280] hover:text-[#111827]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
         </div>
 
         {/* Next Up Countdown Strip */}
@@ -182,7 +219,7 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
       <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5">
         {(['all', 'watching', 'planning', 'booked', 'completed'] as const).map((key) => {
           const active = statusFilter === key;
-          const count = key === 'all' ? trips.length : trips.filter((t) => t.status === key).length;
+          const count = key === 'all' ? scopedTrips.length : scopedTrips.filter((t) => t.status === key).length;
           return (
             <button
               key={key}
@@ -274,6 +311,11 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
                         >
                           {badge.label}
                         </span>
+                        {trip.scope === 'domestic' && (
+                          <span className="rounded-full border border-[#C2410C]/20 bg-[#C2410C]/8 px-2 py-0.5 text-[10.5px] font-semibold text-[#C2410C]">
+                            Local · India
+                          </span>
+                        )}
                         <span className="rounded-full bg-[#FAF8F5] border border-[#E5E7EB]/80 px-2 py-0.5 text-[10.5px] font-semibold tabular-nums text-[#6B7280]">
                           {formatCompactINR(perDay)}/day
                         </span>

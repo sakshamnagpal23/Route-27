@@ -1,4 +1,4 @@
-import type { AppState, CurrencyRate } from '../types/travel';
+import type { AppState, CurrencyRate, Trip } from '../types/travel';
 
 export const DEFAULT_CURRENCY_RATES: CurrencyRate[] = [
   { code: 'USD', name: 'US Dollar', rateToINR: 85.0 },
@@ -18,6 +18,71 @@ export const DEFAULT_CURRENCY_RATES: CurrencyRate[] = [
   { code: 'CZK', name: 'Czech Koruna', rateToINR: 3.65 },
 ];
 
+export const BIR_NYE_TRIP: Trip = {
+  id: 'trip_bir_nye_2026',
+  title: 'Bir Billing (NYE)',
+  scope: 'domestic',
+  countries: ['India'],
+  origin: 'DEL',
+  destinations: ['DHM'],
+  isRoundTrip: true,
+  travelWindow: '26 Dec 2026 – 3 Jan 2027',
+  departDate: '2026-12-26',
+  returnDate: '2027-01-03',
+  days: 8,
+  targetFare: 2500,
+  budget: 18000,
+  visaNote: 'Domestic trip — carry Govt ID (Aadhaar/Passport/DL) & bus ticket.',
+  highlights:
+    'Boarding: ISBT Kashmiri Gate (Metro Gate 8, Bay 37–38) at 10:30 PM on 26 Dec via Ram Dalal Holidays → Tibetan Colony Bir (9:20 AM, 27 Dec). Stay at Madpackers Bir (27–30 Dec, 3 nights). Still open: stay for 30 Dec–2/3 Jan + return bus.',
+  status: 'booked',
+  fareLogs: [],
+  checklist: [
+    { id: 'c_bir_1', text: 'Reach ISBT Kashmiri Gate (Gate 8, Bay 37–38) by 10:00 PM tonight', done: false },
+    { id: 'c_bir_2', text: 'Book stay for 30 Dec – 2/3 Jan (Madpackers ends 30 Dec)', done: false },
+    { id: 'c_bir_3', text: 'Book return bus Bir → Delhi (2nd or 3rd Jan)', done: false },
+    { id: 'c_bir_4', text: 'Paragliding Billing → Bir landing site', done: false },
+    { id: 'c_bir_5', text: 'Sunset walk at landing site & Bir cafe hopping', done: false },
+    { id: 'c_bir_6', text: 'Chokling Monastery & Deer Park Institute', done: false },
+  ],
+  expenses: [],
+  links: [
+    { id: 'l_bir_1', label: 'Madpackers Bir', url: 'https://www.madpackers.com/bir' },
+  ],
+  split: {
+    members: [
+      { id: 'm_you', name: 'You' },
+      { id: 'm_monica', name: 'Monica' },
+      { id: 'm_nitisha', name: 'Nitisha' },
+    ],
+    expenses: [
+      {
+        id: 'sp_bir_bus_out',
+        title: 'Delhi → Bir Bus (Ram Dalal Holidays)',
+        amount: 4915,
+        category: 'transit',
+        date: '2026-12-26',
+        paidBy: 'm_you',
+        splitMode: 'equal',
+        participantIds: ['m_you', 'm_monica', 'm_nitisha'],
+        notes: 'Seats 17, 18, 19 · 10:30 PM → 9:20 AM',
+      },
+      {
+        id: 'sp_bir_hostel_1',
+        title: 'Madpackers Bir (27–30 Dec, 3 nights)',
+        amount: 13314,
+        category: 'stays',
+        date: '2026-12-24',
+        paidBy: 'm_you',
+        splitMode: 'equal',
+        participantIds: ['m_you', 'm_monica', 'm_nitisha'],
+        notes: '3 nights check-in 27 Dec, check-out 30 Dec',
+      },
+    ],
+    settlements: [],
+  },
+};
+
 export function createStarterState(): AppState {
   return {
     version: 2,
@@ -26,6 +91,7 @@ export function createStarterState(): AppState {
     lastUpdated: new Date().toISOString(),
     currencyRates: DEFAULT_CURRENCY_RATES,
     trips: [
+      BIR_NYE_TRIP,
       {
         id: 'trip_himalayas_2027',
         title: 'Himalayas',

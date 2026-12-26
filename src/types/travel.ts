@@ -1,5 +1,7 @@
 export type TripStatus = 'planning' | 'watching' | 'booked' | 'completed';
 
+export type TripScope = 'international' | 'domestic';
+
 export type ExpenseCategory =
   | 'flights'
   | 'stays'
@@ -79,6 +81,7 @@ export interface TripSplit {
 export interface Trip {
   id: string;
   title: string;
+  scope?: TripScope; // defaults to 'international' for backward compatibility
   countries: string[];
   origin: string;
   destinations: string[];

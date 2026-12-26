@@ -9,7 +9,7 @@ import type {
   Trip,
   TripSplit,
 } from '../types/travel';
-import { createStarterState, DEFAULT_CURRENCY_RATES } from '../data/starterData';
+import { BIR_NYE_TRIP, createStarterState, DEFAULT_CURRENCY_RATES } from '../data/starterData';
 import { cleanAirportCode } from './deepLinks';
 
 export const STORAGE_KEY = 'route27_state_v1';
@@ -64,6 +64,17 @@ export function loadState(): AppState {
     if (trips.length === 0 && parsed.trips.length > 0) {
       quarantineCorruptRaw(raw);
       return createStarterState();
+    }
+
+    // One-time non-destructive addition of Bir NYE trip for existing users
+    const birFlagKey = 'route27_added_bir_v1';
+    try {
+      if (!localStorage.getItem(birFlagKey) && !trips.some((t) => t.id === BIR_NYE_TRIP.id)) {
+        trips.unshift(BIR_NYE_TRIP);
+        localStorage.setItem(birFlagKey, '1');
+      }
+    } catch {
+      // Ignore storage error
     }
 
     return {
@@ -236,12 +247,23 @@ export function normalizeTrip(trip: Partial<Trip>, index: number): Trip {
     : [];
   const isRoundTrip = trip.isRoundTrip !== false;
 
+  const countries = Array.isArray(trip.countries)
+    ? trip.countries.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
+    : [];
+  const inferredDomestic =
+    countries.length > 0 && countries.every((c) => c.trim().toLowerCase() === 'india');
+  const scope =
+    trip.scope === 'domestic' || trip.scope === 'international'
+      ? trip.scope
+      : inferredDomestic
+        ? 'domestic'
+        : 'international';
+
   return {
     id: typeof trip.id === 'string' && trip.id ? trip.id : `trip_${index}_${Date.now()}`,
     title: typeof trip.title === 'string' && trip.title.trim() ? trip.title.trim() : 'Untitled Trip',
-    countries: Array.isArray(trip.countries)
-      ? trip.countries.filter((c): c is string => typeof c === 'string' && c.trim().length > 0)
-      : [],
+    scope,
+    countries,
     origin,
     destinations,
     isRoundTrip,
