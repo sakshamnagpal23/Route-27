@@ -21,7 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import type { TransportMode, Trip, TripScope, TripStatus } from '../types/travel';
+import type { DayLog, TransportMode, Trip, TripScope, TripStatus } from '../types/travel';
 import {
   formatCompactINR,
   formatINR,
@@ -33,6 +33,7 @@ import {
   getTrackedSpend,
 } from '../utils/format';
 import { computeSplitSummary } from '../utils/splitMath';
+import { TripDayLogSection } from './TripDayLogSection';
 
 interface ItineraryTabProps {
   trips: Trip[];
@@ -44,6 +45,7 @@ interface ItineraryTabProps {
   onJumpToFlights: (tripId: string) => void;
   onJumpToChecklist: (tripId: string) => void;
   onJumpToSplit: (tripId: string) => void;
+  onUpdateTripJournal: (tripId: string, journal: DayLog[]) => void;
   onExportIcs: (trip: Trip) => void;
   onShareTrip: (trip: Trip) => void;
 }
@@ -77,6 +79,7 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
   onJumpToFlights,
   onJumpToChecklist,
   onJumpToSplit,
+  onUpdateTripJournal,
   onExportIcs,
   onShareTrip,
 }) => {
@@ -581,6 +584,12 @@ export const ItineraryTab: React.FC<ItineraryTabProps> = ({
                       />
                     </div>
                   </button>
+
+                  {/* Day-by-Day Log (Places to Visit, Eat, To-do, Highlights) */}
+                  <TripDayLogSection
+                    trip={trip}
+                    onUpdateJournal={onUpdateTripJournal}
+                  />
                 </div>
               </article>
             );

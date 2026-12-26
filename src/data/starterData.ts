@@ -91,6 +91,50 @@ export const BIR_NYE_TRIP: Trip = {
     ],
     settlements: [],
   },
+  journal: [
+    {
+      id: 'day_bir_1',
+      dayNumber: 1,
+      date: '2026-12-26',
+      title: 'Departure Night',
+      highlight: 'Overnight bus from Delhi to Bir!',
+      spots: [
+        {
+          id: 'spt_bir_1',
+          name: 'Board Ram Dalal bus · ISBT Gate 8, Bay 37–38 (10:30 PM)',
+          type: 'todo',
+          done: false,
+        },
+      ],
+    },
+    {
+      id: 'day_bir_2',
+      dayNumber: 2,
+      date: '2026-12-27',
+      title: 'Arrival & Sunset',
+      highlight: 'First evening in Tibetan Colony',
+      spots: [
+        {
+          id: 'spt_bir_2',
+          name: 'Check in at Madpackers Bir (9:20 AM arrival)',
+          type: 'stay',
+          done: false,
+        },
+        {
+          id: 'spt_bir_3',
+          name: 'Sunset at Bir Landing Site',
+          type: 'visit',
+          done: false,
+        },
+        {
+          id: 'spt_bir_4',
+          name: 'Café hopping in Tibetan Colony',
+          type: 'eat',
+          done: false,
+        },
+      ],
+    },
+  ],
 };
 
 export function createStarterState(): AppState {

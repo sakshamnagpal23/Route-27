@@ -12,6 +12,7 @@ import {
 import type {
   ActiveTab,
   AppState,
+  DayLog,
   ExpenseItem,
   FareLog,
   Trip,
@@ -393,6 +394,13 @@ export function App() {
     }));
   };
 
+  const handleUpdateTripJournal = (tripId: string, journal: DayLog[]) => {
+    updateState((prev) => ({
+      ...prev,
+      trips: prev.trips.map((t) => (t.id === tripId ? { ...t, journal } : t)),
+    }));
+  };
+
   const handleSyncSplitShareToBudget = (tripId: string, shareAmount: number) => {
     const syncId = getSplitSyncExpenseId(tripId);
     const rounded = Math.round(shareAmount);
@@ -565,6 +573,7 @@ export function App() {
             onJumpToFlights={handleJumpToFlights}
             onJumpToChecklist={handleJumpToChecklist}
             onJumpToSplit={handleJumpToSplit}
+            onUpdateTripJournal={handleUpdateTripJournal}
             onExportIcs={handleExportIcs}
             onShareTrip={handleShareTrip}
           />

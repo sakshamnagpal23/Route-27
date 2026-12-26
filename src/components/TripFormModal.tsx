@@ -214,6 +214,7 @@ export const TripFormModal: React.FC<TripFormModalProps> = ({
       legDates: editingTrip?.legDates,
       links: finalLinks,
       split: editingTrip?.split,
+      journal: editingTrip?.journal,
     };
 
     onSave(savedTrip);

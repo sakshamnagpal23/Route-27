@@ -1,6 +1,8 @@
 import type {
   AppState,
   CurrencyRate,
+  DayLog,
+  DaySpotType,
   ExpenseCategory,
   ExpenseItem,
   FareLog,
@@ -90,6 +92,15 @@ export function loadState(): AppState {
         const nextSplit = { ...trips[birNowIdx].split!, autoSyncToBudget: true };
         trips[birNowIdx] = syncSplitShareIntoTrip(trips[birNowIdx], nextSplit);
         localStorage.setItem(birSyncFlagKey, '1');
+      }
+      // One-time seed Day 1 & Day 2 journal for Bir NYE
+      const birJournalFlagKey = 'route27_bir_journal_v1';
+      if (birNowIdx !== -1 && !trips[birNowIdx].journal?.length && !localStorage.getItem(birJournalFlagKey)) {
+        trips[birNowIdx] = {
+          ...trips[birNowIdx],
+          journal: BIR_NYE_TRIP.journal,
+        };
+        localStorage.setItem(birJournalFlagKey, '1');
       }
     } catch {
       // Ignore storage error
@@ -235,6 +246,33 @@ function normalizeSplit(raw: unknown): TripSplit | undefined {
   };
 }
 
+function normalizeJournal(raw: unknown): DayLog[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const validTypes = new Set<DaySpotType>(['visit', 'eat', 'todo', 'stay']);
+  return raw
+    .filter((d): d is Partial<DayLog> => Boolean(d && typeof d === 'object'))
+    .map((d, idx) => ({
+      id: typeof d.id === 'string' && d.id ? d.id : `day_${idx}_${Date.now()}`,
+      dayNumber: Math.max(1, Math.round(toFiniteNumber(d.dayNumber, idx + 1))),
+      date: typeof d.date === 'string' ? d.date : undefined,
+      title: typeof d.title === 'string' ? d.title : undefined,
+      highlight: typeof d.highlight === 'string' ? d.highlight : undefined,
+      spots: Array.isArray(d.spots)
+        ? d.spots
+            .filter((s) => s && typeof s === 'object' && typeof s.name === 'string' && s.name.trim())
+            .map((s, sIdx) => ({
+              id: typeof s.id === 'string' && s.id ? s.id : `spt_${sIdx}_${Date.now()}`,
+              name: s.name.trim(),
+              type:
+                typeof s.type === 'string' && validTypes.has(s.type as DaySpotType)
+                  ? (s.type as DaySpotType)
+                  : 'visit',
+              done: Boolean(s.done),
+            }))
+        : [],
+    }));
+}
+
 function migrateLegDates(
   rawLegDates: Record<string, string> | undefined,
   origin: string,
@@ -317,6 +355,7 @@ export function normalizeTrip(trip: Partial<Trip>, index: number): Trip {
     legDates: migrateLegDates(trip.legDates, origin, destinations, isRoundTrip),
     links: Array.isArray(trip.links) ? trip.links : [],
     split: normalizeSplit(trip.split),
+    journal: normalizeJournal(trip.journal),
   };
 }
 

@@ -44,6 +44,24 @@ export interface TripLink {
   url: string;
 }
 
+export type DaySpotType = 'visit' | 'eat' | 'todo' | 'stay';
+
+export interface DaySpot {
+  id: string;
+  name: string;
+  type: DaySpotType;
+  done: boolean;
+}
+
+export interface DayLog {
+  id: string;
+  dayNumber: number;
+  date?: string; // YYYY-MM-DD
+  title?: string;
+  highlight?: string;
+  spots: DaySpot[];
+}
+
 // Group Expense Splitter (Splitwise / GPay Groups style)
 export interface SplitMember {
   id: string;
@@ -105,6 +123,7 @@ export interface Trip {
   legDates?: Record<string, string>; // key: leg index string ("0", "1", ...) -> YYYY-MM-DD
   links?: TripLink[];
   split?: TripSplit;
+  journal?: DayLog[];
 }
 
 export interface CurrencyRate {
