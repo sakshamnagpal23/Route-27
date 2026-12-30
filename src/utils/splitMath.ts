@@ -1,4 +1,4 @@
-import type { ExpenseItem, Trip, TripSplit } from '../types/travel';
+import type { ExpenseItem, SplitExpense, Trip, TripSplit } from '../types/travel';
 import { formatINR, getTodayISO } from './format';
 
 export interface MemberBalance {
@@ -22,7 +22,8 @@ export interface SuggestedSettlement {
 export interface SplitSummary {
   totalSpend: number;
   balances: MemberBalance[];
-  settlements: SuggestedSettlement[];
+  settlements: SuggestedSettlement[]; // Simplified (minimum transfers)
+  pairwiseSettlements: SuggestedSettlement[]; // Direct (exact between each pair)
 }
 
 export function computeSplitSummary(split: TripSplit): SplitSummary {
@@ -39,6 +40,16 @@ export function computeSplitSummary(split: TripSplit): SplitSummary {
     });
   }
 
+  // Track exact pairwise debts: key "A||B" (A < B), positive means A owes B
+  const pairwiseNet = new Map<string, number>();
+  const addPairDebt = (debtorId: string, creditorId: string, amount: number) => {
+    if (!debtorId || !creditorId || debtorId === creditorId || amount <= 0) return;
+    const [a, b] = debtorId < creditorId ? [debtorId, creditorId] : [creditorId, debtorId];
+    const key = `${a}||${b}`;
+    const delta = debtorId === a ? amount : -amount;
+    pairwiseNet.set(key, (pairwiseNet.get(key) || 0) + delta);
+  };
+
   let totalSpend = 0;
 
   for (const exp of split.expenses) {
@@ -54,7 +65,10 @@ export function computeSplitSummary(split: TripSplit): SplitSummary {
       for (const [mId, rawShare] of Object.entries(exp.exactShares)) {
         const share = Number.isFinite(rawShare) && rawShare > 0 ? rawShare : 0;
         const member = byId.get(mId);
-        if (member) member.share += share;
+        if (member) {
+          member.share += share;
+          addPairDebt(mId, exp.paidBy, share);
+        }
       }
     } else {
       const validIds = exp.participantIds.filter((id) => byId.has(id));
@@ -63,7 +77,10 @@ export function computeSplitSummary(split: TripSplit): SplitSummary {
         const evenShare = amount / targets.length;
         for (const id of targets) {
           const member = byId.get(id);
-          if (member) member.share += evenShare;
+          if (member) {
+            member.share += evenShare;
+            addPairDebt(id, exp.paidBy, evenShare);
+          }
         }
       }
     }
@@ -77,6 +94,8 @@ export function computeSplitSummary(split: TripSplit): SplitSummary {
     if (from && to && from.memberId !== to.memberId) {
       from.settledOut += amt;
       to.settledIn += amt;
+      // Paying reduces debtor's debt to creditor
+      addPairDebt(to.memberId, from.memberId, amt);
     }
   }
 
@@ -90,6 +109,34 @@ export function computeSplitSummary(split: TripSplit): SplitSummary {
     const net = Math.round(b.paid - b.share + b.settledOut - b.settledIn);
     balances.push({ ...b, paid, share, settledOut, settledIn, net });
   }
+
+  // Build exact pairwise transfers (no global netting / loop simplification)
+  const pairwiseSettlements: SuggestedSettlement[] = [];
+  for (const [key, rawVal] of pairwiseNet.entries()) {
+    const rounded = Math.round(rawVal);
+    if (Math.abs(rounded) <= 1) continue;
+    const [aId, bId] = key.split('||');
+    const aName = byId.get(aId)?.name || 'Unknown';
+    const bName = byId.get(bId)?.name || 'Unknown';
+    if (rounded > 0) {
+      pairwiseSettlements.push({
+        fromId: aId,
+        fromName: aName,
+        toId: bId,
+        toName: bName,
+        amount: rounded,
+      });
+    } else {
+      pairwiseSettlements.push({
+        fromId: bId,
+        fromName: bName,
+        toId: aId,
+        toName: aName,
+        amount: -rounded,
+      });
+    }
+  }
+  pairwiseSettlements.sort((x, y) => y.amount - x.amount);
 
   // Greedy debt simplification (minimum number of transfers)
   const debtors = balances
@@ -128,11 +175,35 @@ export function computeSplitSummary(split: TripSplit): SplitSummary {
     totalSpend: Math.round(totalSpend),
     balances,
     settlements,
+    pairwiseSettlements,
   };
 }
 
-export function formatSplitShareText(tripTitle: string, split: TripSplit): string {
+export function describeSplitParticipants(exp: SplitExpense, split: TripSplit): string {
+  const nameOf = (id: string) => split.members.find((m) => m.id === id)?.name || 'Unknown';
+  if (exp.splitMode === 'exact' && exp.exactShares) {
+    const entries = Object.entries(exp.exactShares).filter(([, v]) => Number(v) > 0);
+    if (entries.length === 0) return 'exact split';
+    return `for ${entries.map(([id, v]) => `${nameOf(id)} ${formatINR(Number(v))}`).join(', ')}`;
+  }
+  const names = exp.participantIds
+    .filter((id) => split.members.some((m) => m.id === id))
+    .map(nameOf);
+  if (names.length === 0 || names.length === split.members.length) {
+    return names.length === 1 ? `for ${names[0]}` : `split all ${split.members.length}`;
+  }
+  if (names.length === 1) return `for ${names[0]}`;
+  if (names.length === 2) return `for ${names[0]} & ${names[1]}`;
+  return `for ${names.join(', ')}`;
+}
+
+export function formatSplitShareText(
+  tripTitle: string,
+  split: TripSplit,
+  mode: 'simplified' | 'direct' = 'simplified'
+): string {
   const summary = computeSplitSummary(split);
+  const transfers = mode === 'direct' ? summary.pairwiseSettlements : summary.settlements;
   const lines: string[] = [
     `Route 27 Split Summary — ${tripTitle}`,
     `Total group spend: ${formatINR(summary.totalSpend)}`,
@@ -143,9 +214,9 @@ export function formatSplitShareText(tripTitle: string, split: TripSplit): strin
       return `- ${b.name}: ${b.net > 0 ? `gets back ${formatINR(b.net)}` : `owes ${formatINR(-b.net)}`} (paid ${formatINR(b.paid)})`;
     }),
   ];
-  if (summary.settlements.length > 0) {
-    lines.push('', 'Settle up:');
-    for (const s of summary.settlements) {
+  if (transfers.length > 0) {
+    lines.push('', mode === 'direct' ? 'Settle up (direct between each pair):' : 'Settle up (fewest transfers):');
+    for (const s of transfers) {
       lines.push(`- ${s.fromName} → ${s.toName}: ${formatINR(s.amount)}`);
     }
   } else {

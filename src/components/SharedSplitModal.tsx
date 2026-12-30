@@ -14,7 +14,11 @@ import type { ExpenseCategory, SplitExpense, SplitMode, SplitSettlement, TripSpl
 import { fetchSharedSplit, updateSharedSplit } from '../utils/api';
 import { formatMoney } from '../utils/currency';
 import { formatShortDate, generateId, getTodayISO } from '../utils/format';
-import { computeSplitSummary, formatSplitShareText } from '../utils/splitMath';
+import {
+  computeSplitSummary,
+  describeSplitParticipants,
+  formatSplitShareText,
+} from '../utils/splitMath';
 
 interface SharedSplitModalProps {
   shareCode: string | null;
@@ -55,6 +59,7 @@ export const SharedSplitModal: React.FC<SharedSplitModalProps> = ({
   const [splitMode, setSplitMode] = useState<SplitMode>('equal');
   const [participantIds, setParticipantIds] = useState<string[]>([]);
   const [exactShares, setExactShares] = useState<Record<string, string>>({});
+  const [settleView, setSettleView] = useState<'simplified' | 'direct'>('simplified');
 
   const loadRemote = async (code: string) => {
     setLoading(true);
@@ -215,7 +220,7 @@ export const SharedSplitModal: React.FC<SharedSplitModalProps> = ({
   const handleCopy = async () => {
     if (!split) return;
     try {
-      await navigator.clipboard.writeText(formatSplitShareText(tripTitle, split));
+      await navigator.clipboard.writeText(formatSplitShareText(tripTitle, split, settleView));
       onNotify('Summary copied!');
     } catch {
       onNotify('Could not copy summary');
@@ -325,38 +330,71 @@ export const SharedSplitModal: React.FC<SharedSplitModalProps> = ({
               </div>
 
               {/* Who pays whom */}
-              <div className="card-editorial p-4 space-y-2">
-                <p className="text-xs font-bold text-[#111827]">Who Pays Whom</p>
-                {summary.settlements.length === 0 ? (
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#15803D]">
-                    <CheckCircle2 className="h-4 w-4" /> All settled up!
-                  </p>
-                ) : (
-                  summary.settlements.map((s) => (
-                    <div
-                      key={`${s.fromId}-${s.toId}`}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-xs"
-                    >
-                      <span className="flex items-center gap-1.5 min-w-0">
-                        <strong className="text-[#C2410C] truncate">{s.fromName}</strong>
-                        <ArrowRight className="h-3 w-3 shrink-0 text-[#6B7280]" />
-                        <strong className="text-[#15803D] truncate">{s.toName}</strong>
-                      </span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <strong className="tabular-nums text-[#111827]">{money(s.amount)}</strong>
+              {(() => {
+                const activeTransfers =
+                  settleView === 'direct' ? summary.pairwiseSettlements : summary.settlements;
+                return (
+                  <div className="card-editorial p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-[#111827]">Who Pays Whom</p>
+                      <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#FAF8F5] p-0.5 text-[10px] font-bold">
                         <button
                           type="button"
-                          disabled={saving}
-                          onClick={() => handleMarkPaid(s.fromId, s.toId, s.amount)}
-                          className="rounded-lg bg-[#15803D] px-2 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                          onClick={() => setSettleView('simplified')}
+                          className={`rounded-md px-2 py-0.5 ${
+                            settleView === 'simplified' ? 'bg-white text-[#0F766E] shadow-2xs' : 'text-[#6B7280]'
+                          }`}
                         >
-                          Paid
+                          Simplified
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setSettleView('direct')}
+                          className={`rounded-md px-2 py-0.5 ${
+                            settleView === 'direct' ? 'bg-white text-[#0F766E] shadow-2xs' : 'text-[#6B7280]'
+                          }`}
+                        >
+                          Direct
                         </button>
                       </div>
                     </div>
-                  ))
-                )}
-              </div>
+                    <p className="text-[10.5px] text-[#6B7280]">
+                      {settleView === 'simplified'
+                        ? 'Fewest transfers total (same net amount for everyone).'
+                        : 'Exact balance between each pair of friends.'}
+                    </p>
+                    {activeTransfers.length === 0 ? (
+                      <p className="flex items-center gap-1.5 text-xs font-semibold text-[#15803D]">
+                        <CheckCircle2 className="h-4 w-4" /> All settled up!
+                      </p>
+                    ) : (
+                      activeTransfers.map((s) => (
+                        <div
+                          key={`${s.fromId}-${s.toId}`}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2 text-xs"
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0">
+                            <strong className="text-[#C2410C] truncate">{s.fromName}</strong>
+                            <ArrowRight className="h-3 w-3 shrink-0 text-[#6B7280]" />
+                            <strong className="text-[#15803D] truncate">{s.toName}</strong>
+                          </span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <strong className="tabular-nums text-[#111827]">{money(s.amount)}</strong>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => handleMarkPaid(s.fromId, s.toId, s.amount)}
+                              className="rounded-lg bg-[#15803D] px-2 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                            >
+                              Paid
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Add / Edit Bill */}
               <form onSubmit={handleSubmit} className="card-editorial p-4 space-y-2.5">
@@ -471,7 +509,7 @@ export const SharedSplitModal: React.FC<SharedSplitModalProps> = ({
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-[#111827]">{exp.title}</p>
                         <p className="text-[10.5px] text-[#6B7280]">
-                          {memberName(exp.paidBy)} paid · {formatShortDate(exp.date)}
+                          {memberName(exp.paidBy)} paid · {describeSplitParticipants(exp, split)} · {formatShortDate(exp.date)}
                         </p>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">

@@ -24,7 +24,11 @@ import type {
 import { fetchSharedSplit, publishSharedSplit, revokeSharedSplit, updateSharedSplit } from '../utils/api';
 import { getActiveCurrency } from '../utils/currency';
 import { formatINR, formatShortDate, generateId, getTodayISO } from '../utils/format';
-import { computeSplitSummary, formatSplitShareText } from '../utils/splitMath';
+import {
+  computeSplitSummary,
+  describeSplitParticipants,
+  formatSplitShareText,
+} from '../utils/splitMath';
 
 interface GroupSplitSectionProps {
   trips: Trip[];
@@ -92,6 +96,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   const [participantIds, setParticipantIds] = useState<string[]>([]);
   const [exactShares, setExactShares] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [settleView, setSettleView] = useState<'simplified' | 'direct'>('simplified');
 
   const formRef = useRef<HTMLFormElement | null>(null);
 
@@ -373,7 +378,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   };
 
   const handleCopySummary = async () => {
-    const text = formatSplitShareText(activeTrip.title, split);
+    const text = formatSplitShareText(activeTrip.title, split, settleView);
     try {
       await navigator.clipboard.writeText(text);
       onNotify('Split summary copied!');
@@ -383,7 +388,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
   };
 
   const handleShareSummary = async () => {
-    const text = formatSplitShareText(activeTrip.title, split);
+    const text = formatSplitShareText(activeTrip.title, split, settleView);
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
@@ -650,62 +655,97 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
         </form>
       </section>
 
-      {/* Settle Up (Simplified Minimum Payments) */}
-      {split.expenses.length > 0 && (
-        <section className="card-editorial p-4 space-y-2.5">
-          <h4 className="text-sm font-bold text-[#111827]">Who Pays Whom</h4>
-          {summary.settlements.length === 0 ? (
-            <div className="flex items-center gap-2 rounded-xl border border-[#15803D]/25 bg-[#15803D]/8 px-3 py-2.5 text-xs font-semibold text-[#15803D]">
-              <CheckCircle2 className="h-4 w-4" />
-              All settled up! Nobody owes anything.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {summary.settlements.map((s) => (
-                <div
-                  key={`${s.fromId}-${s.toId}`}
-                  className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs"
+      {/* Settle Up (Simplified Minimum Payments vs Direct Pairwise) */}
+      {split.expenses.length > 0 && (() => {
+        const activeTransfers =
+          settleView === 'direct' ? summary.pairwiseSettlements : summary.settlements;
+        return (
+          <section className="card-editorial p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-bold text-[#111827]">Who Pays Whom</h4>
+              <div className="inline-flex rounded-lg border border-[#E5E7EB] bg-[#FAF8F5] p-0.5 text-[10.5px] font-bold">
+                <button
+                  type="button"
+                  onClick={() => setSettleView('simplified')}
+                  className={`rounded-md px-2 py-1 transition ${
+                    settleView === 'simplified'
+                      ? 'bg-white text-[#0F766E] shadow-2xs'
+                      : 'text-[#6B7280]'
+                  }`}
                 >
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="font-bold text-[#C2410C] truncate">{s.fromName}</span>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
-                    <span className="font-bold text-[#15803D] truncate">{s.toName}</span>
+                  Simplified
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSettleView('direct')}
+                  className={`rounded-md px-2 py-1 transition ${
+                    settleView === 'direct'
+                      ? 'bg-white text-[#0F766E] shadow-2xs'
+                      : 'text-[#6B7280]'
+                  }`}
+                >
+                  Direct
+                </button>
+              </div>
+            </div>
+            <p className="text-[11px] text-[#6B7280]">
+              {settleView === 'simplified'
+                ? 'Fewest transfers total — cancels loops automatically (same net amount for everyone).'
+                : 'Exact pair-by-pair balance based directly on who paid for whom.'}
+            </p>
+            {activeTransfers.length === 0 ? (
+              <div className="flex items-center gap-2 rounded-xl border border-[#15803D]/25 bg-[#15803D]/8 px-3 py-2.5 text-xs font-semibold text-[#15803D]">
+                <CheckCircle2 className="h-4 w-4" />
+                All settled up! Nobody owes anything.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {activeTransfers.map((s) => (
+                  <div
+                    key={`${s.fromId}-${s.toId}`}
+                    className="flex items-center justify-between gap-2 rounded-xl border border-[#E5E7EB] bg-[#FAF8F5] px-3 py-2.5 text-xs"
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-bold text-[#C2410C] truncate">{s.fromName}</span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#6B7280]" />
+                      <span className="font-bold text-[#15803D] truncate">{s.toName}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-extrabold tabular-nums text-[#111827]">
+                        {formatINR(s.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleMarkSettled(s.fromId, s.toId, s.amount)}
+                        className="rounded-lg bg-[#15803D] px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-[#166534]"
+                      >
+                        Mark Paid
+                      </button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="font-extrabold tabular-nums text-[#111827]">
-                      {formatINR(s.amount)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleMarkSettled(s.fromId, s.toId, s.amount)}
-                      className="rounded-lg bg-[#15803D] px-2.5 py-1 text-[10.5px] font-bold text-white hover:bg-[#166534]"
-                    >
-                      Mark Paid
-                    </button>
-                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="border-t border-[#E5E7EB]/80 pt-2.5 space-y-1">
+              {summary.balances.map((b) => (
+                <div key={b.memberId} className="flex items-center justify-between text-[11.5px]">
+                  <span className="text-[#6B7280]">
+                    <strong className="text-[#111827]">{b.name}</strong> · paid {formatINR(b.paid)} · share {formatINR(b.share)}
+                  </span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      b.net > 1 ? 'text-[#15803D]' : b.net < -1 ? 'text-[#C2410C]' : 'text-[#6B7280]'
+                    }`}
+                  >
+                    {Math.abs(b.net) <= 1 ? formatINR(0) : `${b.net > 0 ? '+' : '-'}${formatINR(Math.abs(b.net))}`}
+                  </span>
                 </div>
               ))}
             </div>
-          )}
-
-          <div className="border-t border-[#E5E7EB]/80 pt-2.5 space-y-1">
-            {summary.balances.map((b) => (
-              <div key={b.memberId} className="flex items-center justify-between text-[11.5px]">
-                <span className="text-[#6B7280]">
-                  <strong className="text-[#111827]">{b.name}</strong> · paid {formatINR(b.paid)} · share {formatINR(b.share)}
-                </span>
-                <span
-                  className={`font-bold tabular-nums ${
-                    b.net > 1 ? 'text-[#15803D]' : b.net < -1 ? 'text-[#C2410C]' : 'text-[#6B7280]'
-                  }`}
-                >
-                  {Math.abs(b.net) <= 1 ? formatINR(0) : `${b.net > 0 ? '+' : '-'}${formatINR(Math.abs(b.net))}`}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+          </section>
+        );
+      })()}
 
       {/* Add / Edit Shared Expense Form */}
       <form ref={formRef} onSubmit={handleSubmitExpense} className="card-editorial p-4 space-y-3">
@@ -938,10 +978,7 @@ export const GroupSplitSection: React.FC<GroupSplitSectionProps> = ({
                     <p className="truncate font-semibold text-[#111827]">{exp.title}</p>
                     <p className="text-[10.5px] text-[#6B7280]">
                       Paid by <strong className="text-[#111827]">{memberName(exp.paidBy)}</strong> ·{' '}
-                      {exp.splitMode === 'equal'
-                        ? `split ${exp.participantIds.length} ways`
-                        : 'exact split'}{' '}
-                      · {formatShortDate(exp.date)}
+                      {describeSplitParticipants(exp, split)} · {formatShortDate(exp.date)}
                     </p>
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
